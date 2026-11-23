@@ -111,8 +111,13 @@ $(function(){
         var selected = (preselect || []).map(String);
         $.get(wandsUrl.replace(':riceNameId', riceNameId), function(data) {
             var $grid = $('#wand_grade_grid').empty();
+            var list = Array.isArray(data) ? data : $.map(data || {}, function(label, id) {
+                return { id: id, label: label };
+            });
             var count = 0;
-            $.each(data, function(id, label) {
+            $.each(list, function(_, item) {
+                var id = item.id;
+                var label = item.label;
                 count++;
                 var checked = selected.indexOf(String(id)) !== -1 ? ' checked' : '';
                 var activeClass = checked ? ' is-checked' : '';

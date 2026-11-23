@@ -119,17 +119,31 @@ class WebRiceFormMapController extends Controller
     }
 
     // AJAX: get wands for a rice name, showing type + value (e.g. "Wand - 8.50+mm")
+    // Returns an ordered array (not id-keyed object) so browsers preserve wandType order.
     public function getWandsByRiceName($riceNameId)
     {
-        $wands = WandModel::with('getWandType')
-            ->where('RiceNameId', $riceNameId)
-            ->where('status', 1)
-            ->orderBy('order')
+        $wands = WandModel::query()
+            ->with('getWandType')
+            ->leftJoin('wandType', 'wand.wandTypeId', '=', 'wandType.id')
+            ->where('wand.RiceNameId', $riceNameId)
+            ->where('wand.status', 1)
+            ->orderBy('wandType.order')
+            ->orderBy('wand.order')
+            ->orderBy('wand.id')
+            ->select('wand.*')
             ->get()
-            ->mapWithKeys(function ($wand) {
-                $label = $wand->getWandType ? $wand->getWandType->type . ' - ' . $wand->value : $wand->value;
-                return [$wand->id => $label];
-            });
+            ->map(function ($wand) {
+                $label = $wand->getWandType
+                    ? $wand->getWandType->type.' - '.$wand->value
+                    : $wand->value;
+
+                return [
+                    'id' => $wand->id,
+                    'label' => $label,
+                ];
+            })
+            ->values();
+
         return response()->json($wands);
     }
 }

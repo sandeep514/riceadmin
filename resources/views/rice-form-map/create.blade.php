@@ -95,9 +95,12 @@ $(function(){
         $.get(url, function(data){
             $('#wand_ids').empty();
             var allWandIds = [];
-            $.each(data, function(id, label){
-                $('#wand_ids').append('<option value="'+id+'">'+label+'</option>');
-                allWandIds.push(String(id));
+            var list = Array.isArray(data) ? data : $.map(data || {}, function(label, id) {
+                return { id: id, label: label };
+            });
+            $.each(list, function(_, item){
+                $('#wand_ids').append('<option value="'+item.id+'">'+item.label+'</option>');
+                allWandIds.push(String(item.id));
             });
             // Pre-select all wand types by default on create
             $('#wand_ids').val(allWandIds).trigger('change');

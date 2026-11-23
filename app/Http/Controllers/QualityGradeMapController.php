@@ -190,9 +190,14 @@ class QualityGradeMapController extends Controller
             ]);
         }
 
-        $wands = WandModel::with('getWandType')
-            ->whereIn('id', $wandIds->all())
-            ->orderBy('order')
+        $wands = WandModel::query()
+            ->with('getWandType')
+            ->leftJoin('wandType', 'wand.wandTypeId', '=', 'wandType.id')
+            ->whereIn('wand.id', $wandIds->all())
+            ->orderBy('wandType.order')
+            ->orderBy('wand.order')
+            ->orderBy('wand.id')
+            ->select('wand.*')
             ->get()
             ->map(function ($wand) {
                 $label = $wand->getWandType

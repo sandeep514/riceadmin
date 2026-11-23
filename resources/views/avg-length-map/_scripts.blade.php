@@ -29,8 +29,11 @@ $(function(){
             return;
         }
         $.get(wandsUrl.replace(':riceNameId', riceNameId), function(data) {
-            $.each(data, function(id, label) {
-                $('#wand_ids').append('<option value="' + id + '">' + label + '</option>');
+            var list = Array.isArray(data) ? data : $.map(data || {}, function(label, id) {
+                return { id: id, label: label };
+            });
+            $.each(list, function(_, item) {
+                $('#wand_ids').append('<option value="' + item.id + '">' + item.label + '</option>');
             });
             if (preselect && preselect.length) {
                 $('#wand_ids').val(preselect.map(String)).trigger('change');

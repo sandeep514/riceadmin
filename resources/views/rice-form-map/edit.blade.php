@@ -66,11 +66,14 @@ $(function(){
         $.get(wUrl, function(data){
             $('#wand_ids').empty();
             var preselected = [];
-            $.each(data, function(id, label){
-                var isSelected = (savedWandIds.indexOf(String(id)) !== -1);
-                if (isSelected) preselected.push(id);
+            var list = Array.isArray(data) ? data : $.map(data || {}, function(label, id) {
+                return { id: id, label: label };
+            });
+            $.each(list, function(_, item){
+                var isSelected = (savedWandIds.indexOf(String(item.id)) !== -1);
+                if (isSelected) preselected.push(item.id);
                 var selectedAttr = isSelected ? ' selected' : '';
-                $('#wand_ids').append('<option value="'+id+'"'+selectedAttr+'>'+label+'</option>');
+                $('#wand_ids').append('<option value="'+item.id+'"'+selectedAttr+'>'+item.label+'</option>');
             });
             $('#wand_ids').val(preselected).trigger('change');
             savedWandIds = [];
@@ -121,11 +124,14 @@ $(function(){
         $.get(url, function(data){
             $('#wand_ids').empty();
             var preselected = [];
-            $.each(data, function(id, label){
-                var isSelected = (savedWandIds.indexOf(String(id)) !== -1);
-                if (isSelected) preselected.push(id);
+            var list = Array.isArray(data) ? data : $.map(data || {}, function(label, id) {
+                return { id: id, label: label };
+            });
+            $.each(list, function(_, item){
+                var isSelected = (savedWandIds.indexOf(String(item.id)) !== -1);
+                if (isSelected) preselected.push(item.id);
                 var selectedAttr = isSelected ? ' selected' : '';
-                $('#wand_ids').append('<option value="'+id+'"'+selectedAttr+'>'+label+'</option>');
+                $('#wand_ids').append('<option value="'+item.id+'"'+selectedAttr+'>'+item.label+'</option>');
             });
             $('#wand_ids').val(preselected).trigger('change');
             savedWandIds = [];
