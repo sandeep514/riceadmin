@@ -119,8 +119,8 @@ $(function(){
                 $grid.append(
                     '<div class="wand-grade-item">' +
                         '<label class="wand-grade-card' + activeClass + '" title="' + escapeHtml(label) + '">' +
-                            '<input type="checkbox" name="wand_ids[]" value="' + id + '"' + checked + '> ' +
-                            escapeHtml(label) +
+                            '<input type="checkbox" name="wand_ids[]" value="' + id + '"' + checked + '>' +
+                            '<span class="wand-grade-label">' + escapeHtml(label) + '</span>' +
                         '</label>' +
                     '</div>'
                 );

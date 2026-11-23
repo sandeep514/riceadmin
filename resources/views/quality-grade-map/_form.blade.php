@@ -114,7 +114,9 @@
         box-sizing: border-box;
     }
     .wand-grade-grid .wand-grade-card {
-        display: block;
+        display: flex;
+        align-items: flex-start;
+        gap: 6px;
         margin: 0;
         padding: 10px 12px;
         background: #fff;
@@ -122,9 +124,10 @@
         border-radius: 3px;
         cursor: pointer;
         font-weight: normal;
-        white-space: nowrap;
-        overflow: hidden;
-        text-overflow: ellipsis;
+        white-space: normal;
+        word-break: break-word;
+        line-height: 1.35;
+        min-height: 42px;
         transition: border-color .15s, background .15s;
     }
     .wand-grade-grid .wand-grade-card:hover {
@@ -138,8 +141,12 @@
         box-shadow: inset 3px 0 0 #f39c12;
     }
     .wand-grade-grid .wand-grade-card input {
-        margin-right: 6px;
-        vertical-align: middle;
+        margin: 2px 0 0;
+        flex: 0 0 auto;
+    }
+    .wand-grade-grid .wand-grade-card .wand-grade-label {
+        flex: 1 1 auto;
+        min-width: 0;
     }
     .used-wands-panel {
         border: 1px solid #d2d6de;
@@ -166,9 +173,9 @@
         border-radius: 3px;
         padding: 8px 10px;
         font-size: 13px;
-        white-space: nowrap;
-        overflow: hidden;
-        text-overflow: ellipsis;
+        white-space: normal;
+        word-break: break-word;
+        line-height: 1.35;
     }
     .used-wands-list .used-wand-btn:hover {
         background: #fcf0de;
