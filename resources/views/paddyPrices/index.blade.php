@@ -351,33 +351,9 @@
             }
         });
 
-        var $search = $('#paddy-prices-search');
-        var $filterForm = $('#paddy-prices-filter-form');
-        var searchTimer = null;
-        var lastSubmittedSearch = String($search.val() || '');
-
-        function submitSearchIfChanged() {
-            var current = String($search.val() || '').trim();
-            if (current === lastSubmittedSearch) {
-                return;
-            }
-            lastSubmittedSearch = current;
-            // Reset to page 1 when search changes.
-            $filterForm.find('input[name="page"]').remove();
-            $filterForm.trigger('submit');
-        }
-
-        $search.on('input', function () {
-            clearTimeout(searchTimer);
-            searchTimer = setTimeout(submitSearchIfChanged, 450);
-        });
-
-        $search.on('keydown', function (e) {
-            if (e.key === 'Enter' || e.keyCode === 13) {
-                e.preventDefault();
-                clearTimeout(searchTimer);
-                submitSearchIfChanged();
-            }
+        // Search runs only via Filter button (or Enter), not on keyup.
+        $('#paddy-prices-filter-form').on('submit', function () {
+            $(this).find('input[name="page"]').remove();
         });
 
         var $state = $('#paddy-state');
