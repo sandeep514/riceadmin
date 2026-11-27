@@ -25,16 +25,17 @@ class PaddyPriceController extends Controller
     {
         [$from, $to] = $this->resolvedFilterDates($request);
         $search = $this->resolvedSearch($request);
+        [$sort, $dir] = $this->resolvedSort($request);
 
         $export = strtolower((string) $request->input('export', ''));
         if ($export === 'excel') {
-            $paddyPrices = $this->filteredPaddyPrices($from, $to, paginate: false, lastOfDayOnly: true, search: $search);
+            $paddyPrices = $this->filteredPaddyPrices($from, $to, paginate: false, lastOfDayOnly: true, search: $search, sort: $sort, dir: $dir);
             $filename = 'paddy-prices_'.($from ?? 'start').'_'.($to ?? 'end').'.xlsx';
 
             return Excel::download(new PaddyPriceExport($paddyPrices), $filename);
         }
         if ($export === 'pdf') {
-            $paddyPrices = $this->filteredPaddyPrices($from, $to, paginate: false, lastOfDayOnly: true, search: $search);
+            $paddyPrices = $this->filteredPaddyPrices($from, $to, paginate: false, lastOfDayOnly: true, search: $search, sort: $sort, dir: $dir);
             $filename = 'paddy-prices_'.($from ?? 'start').'_'.($to ?? 'end').'.pdf';
             $pdf = Pdf::loadView('paddyPrices.pdf', compact('paddyPrices', 'from', 'to'))
                 ->setPaper('a4', 'landscape');
@@ -42,7 +43,7 @@ class PaddyPriceController extends Controller
             return $pdf->download($filename);
         }
 
-        $paddyPrices = $this->filteredPaddyPrices($from, $to, paginate: true, search: $search);
+        $paddyPrices = $this->filteredPaddyPrices($from, $to, paginate: true, search: $search, sort: $sort, dir: $dir);
 
         $paddyStateModel = PaddyStateModel::where('status', 1)
             ->orderByRaw('order_no IS NULL, order_no ASC')
@@ -60,6 +61,7 @@ class PaddyPriceController extends Controller
         $currentMarketLabel = $marketStatusLabels[$currentMarketStatus] ?? $marketStatus->message;
 
         $priceDefaults = PaddyPriceDefault::current();
+        $sortableColumns = array_keys($this->paddyPriceSortMap());
 
         return view('paddyPrices.index', compact(
             'paddyPrices',
@@ -69,6 +71,9 @@ class PaddyPriceController extends Controller
             'from',
             'to',
             'search',
+            'sort',
+            'dir',
+            'sortableColumns',
             'marketStatus',
             'marketStatusLabels',
             'currentMarketStatus',
@@ -185,14 +190,16 @@ class PaddyPriceController extends Controller
         ?string $to,
         bool $paginate = false,
         bool $lastOfDayOnly = false,
-        ?string $search = null
+        ?string $search = null,
+        string $sort = 'id',
+        string $dir = 'desc'
     ) {
         $applyDateFilters = function ($q) use ($from, $to) {
             if ($from) {
-                $q->where('created_at', '>=', Carbon::parse($from, config('app.timezone', 'Asia/Kolkata'))->startOfDay());
+                $q->where('paddy_prices.created_at', '>=', Carbon::parse($from, config('app.timezone', 'Asia/Kolkata'))->startOfDay());
             }
             if ($to) {
-                $q->where('created_at', '<=', Carbon::parse($to, config('app.timezone', 'Asia/Kolkata'))->endOfDay());
+                $q->where('paddy_prices.created_at', '<=', Carbon::parse($to, config('app.timezone', 'Asia/Kolkata'))->endOfDay());
             }
         };
 
@@ -203,15 +210,15 @@ class PaddyPriceController extends Controller
 
             $like = '%'.$search.'%';
             $q->where(function ($inner) use ($like, $search) {
-                $inner->where('id', 'like', $like)
-                    ->orWhere('crop_year', 'like', $like)
-                    ->orWhere('min_hand_cutting_price', 'like', $like)
-                    ->orWhere('hand_cutting_price', 'like', $like)
-                    ->orWhere('min_machine_cutting_price', 'like', $like)
-                    ->orWhere('machine_cutting_price', 'like', $like)
-                    ->orWhere('moisture', 'like', $like)
-                    ->orWhere('total_arrivals', 'like', $like)
-                    ->orWhere('change', 'like', $like)
+                $inner->where('paddy_prices.id', 'like', $like)
+                    ->orWhere('paddy_prices.crop_year', 'like', $like)
+                    ->orWhere('paddy_prices.min_hand_cutting_price', 'like', $like)
+                    ->orWhere('paddy_prices.hand_cutting_price', 'like', $like)
+                    ->orWhere('paddy_prices.min_machine_cutting_price', 'like', $like)
+                    ->orWhere('paddy_prices.machine_cutting_price', 'like', $like)
+                    ->orWhere('paddy_prices.moisture', 'like', $like)
+                    ->orWhere('paddy_prices.total_arrivals', 'like', $like)
+                    ->orWhere('paddy_prices.change', 'like', $like)
                     ->orWhereHas('getMandi_rel', function ($m) use ($like) {
                         $m->where('mandi', 'like', $like);
                     })
@@ -224,34 +231,36 @@ class PaddyPriceController extends Controller
                     });
 
                 if (strcasecmp($search, 'active') === 0) {
-                    $inner->orWhere('status', 1);
+                    $inner->orWhere('paddy_prices.status', 1);
                 } elseif (strcasecmp($search, 'inactive') === 0) {
-                    $inner->orWhere('status', 0);
+                    $inner->orWhere('paddy_prices.status', 0);
                 }
             });
         };
 
-        $query = PaddyPrice::with(['getMandi_rel', 'getState_rel', 'quality_rel'])
-            ->orderBy('id', 'DESC');
+        $query = PaddyPrice::query()
+            ->with(['getMandi_rel', 'getState_rel', 'quality_rel'])
+            ->select('paddy_prices.*');
         $applyDateFilters($query);
         $applySearch($query);
+        $this->applyPaddyPriceSort($query, $sort, $dir);
 
         // Export: one row per day × state × mandi × quality × crop year
         // (earlier same-day saves for that combo are superseded duplicates).
         if ($lastOfDayOnly) {
             $lastIds = PaddyPrice::query()
-                ->selectRaw('MAX(id) as id');
+                ->selectRaw('MAX(paddy_prices.id) as id');
             $applyDateFilters($lastIds);
             $applySearch($lastIds);
             $lastIds->groupBy(
-                DB::raw('DATE(created_at)'),
-                'state',
-                'mandi',
-                'quality_id',
-                'crop_year'
+                DB::raw('DATE(paddy_prices.created_at)'),
+                'paddy_prices.state',
+                'paddy_prices.mandi',
+                'paddy_prices.quality_id',
+                'paddy_prices.crop_year'
             );
 
-            $query->whereIn('id', $lastIds);
+            $query->whereIn('paddy_prices.id', $lastIds);
         }
 
         if ($paginate) {
@@ -259,6 +268,71 @@ class PaddyPriceController extends Controller
         }
 
         return $query->get();
+    }
+
+    /**
+     * @return array<string, string|array{0: string, 1?: string}>
+     */
+    private function paddyPriceSortMap(): array
+    {
+        return [
+            'id' => 'paddy_prices.id',
+            'mandi' => ['join' => 'mandi', 'column' => 'paddyMandi.mandi'],
+            'state' => ['join' => 'state', 'column' => 'paddyStates.state'],
+            'quality' => ['join' => 'quality', 'column' => 'paddy_qualities.quality'],
+            'crop_year' => 'paddy_prices.crop_year',
+            'min_hand' => 'paddy_prices.min_hand_cutting_price',
+            'max_hand' => 'paddy_prices.hand_cutting_price',
+            'min_machine' => 'paddy_prices.min_machine_cutting_price',
+            'max_machine' => 'paddy_prices.machine_cutting_price',
+            'moisture' => 'paddy_prices.moisture',
+            'arrivals' => 'paddy_prices.total_arrivals',
+            'change' => 'paddy_prices.change',
+            'created_at' => 'paddy_prices.created_at',
+            'updated_at' => 'paddy_prices.updated_at',
+            'status' => 'paddy_prices.status',
+        ];
+    }
+
+    /**
+     * @return array{0: string, 1: string}
+     */
+    private function resolvedSort(Request $request): array
+    {
+        $sort = strtolower(trim((string) $request->input('sort', 'id')));
+        $dir = strtolower(trim((string) $request->input('dir', 'desc')));
+        if (! array_key_exists($sort, $this->paddyPriceSortMap())) {
+            $sort = 'id';
+        }
+        if (! in_array($dir, ['asc', 'desc'], true)) {
+            $dir = 'desc';
+        }
+
+        return [$sort, $dir];
+    }
+
+    private function applyPaddyPriceSort($query, string $sort, string $dir): void
+    {
+        $map = $this->paddyPriceSortMap();
+        $target = $map[$sort] ?? $map['id'];
+
+        if (is_array($target)) {
+            if (($target['join'] ?? '') === 'mandi') {
+                $query->leftJoin('paddyMandi', 'paddyMandi.id', '=', 'paddy_prices.mandi');
+            } elseif (($target['join'] ?? '') === 'state') {
+                $query->leftJoin('paddyStates', 'paddyStates.id', '=', 'paddy_prices.state');
+            } elseif (($target['join'] ?? '') === 'quality') {
+                $query->leftJoin('paddy_qualities', 'paddy_qualities.id', '=', 'paddy_prices.quality_id');
+            }
+            $query->orderBy($target['column'], $dir)->orderBy('paddy_prices.id', 'desc');
+
+            return;
+        }
+
+        $query->orderBy($target, $dir);
+        if ($target !== 'paddy_prices.id') {
+            $query->orderBy('paddy_prices.id', 'desc');
+        }
     }
 
     private function resolvedSearch(Request $request): ?string

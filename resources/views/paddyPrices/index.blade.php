@@ -228,7 +228,39 @@
                                                     </div>
                                                     <button type="submit" class="btn btn-primary btn-sm">Save</button>
                                                 </form>
+                                                @php
+                                                    $sort = $sort ?? 'id';
+                                                    $dir = $dir ?? 'desc';
+                                                    $sortQueryBase = array_filter([
+                                                        'from' => $from ?? null,
+                                                        'to' => $to ?? null,
+                                                        'search' => $search ?? null,
+                                                    ]);
+                                                    $sortLink = function (string $column, string $label) use ($sort, $dir, $sortQueryBase) {
+                                                        $nextDir = ($sort === $column && $dir === 'asc') ? 'desc' : 'asc';
+                                                        if ($sort !== $column) {
+                                                            $nextDir = in_array($column, ['id', 'created_at', 'updated_at'], true) ? 'desc' : 'asc';
+                                                        }
+                                                        $url = route('list.paddy.price', array_merge($sortQueryBase, [
+                                                            'sort' => $column,
+                                                            'dir' => $nextDir,
+                                                        ]));
+                                                        $icon = '';
+                                                        if ($sort === $column) {
+                                                            $icon = $dir === 'asc'
+                                                                ? ' <i class="fa fa-sort-asc"></i>'
+                                                                : ' <i class="fa fa-sort-desc"></i>';
+                                                        } else {
+                                                            $icon = ' <i class="fa fa-sort text-muted"></i>';
+                                                        }
+
+                                                        return '<a href="'.e($url).'" style="color:inherit; text-decoration:none; white-space:nowrap;">'
+                                                            .e($label).$icon.'</a>';
+                                                    };
+                                                @endphp
                                                 <form method="GET" action="{{ route('list.paddy.price') }}" id="paddy-prices-filter-form" class="form-inline" style="margin-bottom: 15px;">
+                                                    <input type="hidden" name="sort" value="{{ $sort }}">
+                                                    <input type="hidden" name="dir" value="{{ $dir }}">
                                                     <div class="form-group" style="margin-right: 10px;">
                                                         <label for="from" style="margin-right: 6px;">From</label>
                                                         <input type="date" id="from" name="from" class="form-control" value="{{ $from ?? '' }}">
@@ -252,10 +284,10 @@
                                                     </div>
                                                     <button type="submit" class="btn btn-info btn-sm">Filter</button>
                                                     <a href="{{ route('list.paddy.price') }}" class="btn btn-default btn-sm">Clear</a>
-                                                    <a href="{{ route('list.paddy.price', array_filter(['from' => $from ?? null, 'to' => $to ?? null, 'search' => $search ?? null, 'export' => 'excel'])) }}" class="btn btn-success btn-sm">
+                                                    <a href="{{ route('list.paddy.price', array_filter(['from' => $from ?? null, 'to' => $to ?? null, 'search' => $search ?? null, 'sort' => $sort ?? null, 'dir' => $dir ?? null, 'export' => 'excel'])) }}" class="btn btn-success btn-sm">
                                                         <i class="fa fa-file-excel-o"></i> Excel
                                                     </a>
-                                                    <a href="{{ route('list.paddy.price', array_filter(['from' => $from ?? null, 'to' => $to ?? null, 'search' => $search ?? null, 'export' => 'pdf'])) }}" class="btn btn-danger btn-sm">
+                                                    <a href="{{ route('list.paddy.price', array_filter(['from' => $from ?? null, 'to' => $to ?? null, 'search' => $search ?? null, 'sort' => $sort ?? null, 'dir' => $dir ?? null, 'export' => 'pdf'])) }}" class="btn btn-danger btn-sm">
                                                         <i class="fa fa-file-pdf-o"></i> PDF
                                                     </a>
                                                 </form>
@@ -263,21 +295,21 @@
                                                     <table id="paddy-prices-table" class="table table-bordered table-striped" width="100%">
                                                         <thead>
                                                             <tr>
-                                                                <th>ID</th>
-                                                                <th>Mandi</th>
-                                                                <th>State</th>
-                                                                <th>Quality</th>
-                                                                <th>Crop Year</th>
-                                                                <th>Min Hand</th>
-                                                                <th>Max Hand</th>
-                                                                <th>Min Machine</th>
-                                                                <th>Max Machine</th>
-                                                                <th>Moisture</th>
-                                                                <th>Total Arrivals</th>
-                                                                <th>Change</th>
-                                                                <th>Created At (IST)</th>
-                                                                <th>Updated At (IST)</th>
-                                                                <th>Status</th>
+                                                                <th>{!! $sortLink('id', 'ID') !!}</th>
+                                                                <th>{!! $sortLink('mandi', 'Mandi') !!}</th>
+                                                                <th>{!! $sortLink('state', 'State') !!}</th>
+                                                                <th>{!! $sortLink('quality', 'Quality') !!}</th>
+                                                                <th>{!! $sortLink('crop_year', 'Crop Year') !!}</th>
+                                                                <th>{!! $sortLink('min_hand', 'Min Hand') !!}</th>
+                                                                <th>{!! $sortLink('max_hand', 'Max Hand') !!}</th>
+                                                                <th>{!! $sortLink('min_machine', 'Min Machine') !!}</th>
+                                                                <th>{!! $sortLink('max_machine', 'Max Machine') !!}</th>
+                                                                <th>{!! $sortLink('moisture', 'Moisture') !!}</th>
+                                                                <th>{!! $sortLink('arrivals', 'Total Arrivals') !!}</th>
+                                                                <th>{!! $sortLink('change', 'Change') !!}</th>
+                                                                <th>{!! $sortLink('created_at', 'Created At (IST)') !!}</th>
+                                                                <th>{!! $sortLink('updated_at', 'Updated At (IST)') !!}</th>
+                                                                <th>{!! $sortLink('status', 'Status') !!}</th>
                                                                 <th>Actions</th>
                                                             </tr>
                                                         </thead>
@@ -357,12 +389,12 @@
 <script>
     $(function () {
         $('#paddy-prices-table').DataTable({
-            // Server already paginates 30/page — do not double-paginate in DataTables.
-            // Search is server-side (see #paddy-prices-search) so it covers all pages.
+            // Server already paginates + sorts — keep DataTables for export buttons only.
             paging: false,
             info: false,
             searching: false,
-            order: [[0, 'desc']],
+            ordering: false,
+            order: [],
             dom: 'Bfrtip',
             buttons: [
                 {
@@ -390,9 +422,6 @@
                     extend: 'print',
                     exportOptions: { columns: ':not(:last-child)' }
                 }
-            ],
-            columnDefs: [
-                { orderable: false, targets: [15] }
             ],
             language: {
                 emptyTable: 'No paddy prices found for the selected filters.'
@@ -452,7 +481,11 @@
         }
 
         function renderTodaySearchRows(rows) {
-            var $tbody = $('#paddy-today-search-table tbody').empty();
+            var $table = $('#paddy-today-search-table');
+            if ($.fn.DataTable.isDataTable($table)) {
+                $table.DataTable().clear().destroy();
+            }
+            var $tbody = $table.find('tbody').empty();
             if (!rows || !rows.length) {
                 $tbody.append('<tr class="js-empty-row"><td colspan="14" class="text-center text-muted">No records found.</td></tr>');
                 return;
@@ -476,6 +509,14 @@
                         '<td><a class="btn btn-primary btn-xs" href="' + escapeHtml(row.edit_url) + '"><i class="fa fa-pencil"></i> Edit</a></td>' +
                     '</tr>'
                 );
+            });
+            $table.DataTable({
+                paging: false,
+                searching: false,
+                info: false,
+                order: [[0, 'desc']],
+                columnDefs: [{ orderable: false, targets: [-1] }],
+                language: { emptyTable: 'No records found.' }
             });
         }
 

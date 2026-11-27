@@ -672,12 +672,12 @@ class PortalApiController extends Controller
                 $user->update(['otp' => $Newotp]);
             }
 
-            $message = "SNTC rice sourcing OTP is $Newotp. Do not share this with anyone. - SNTC AGRO TECHNOLOGY";
+            $message = "Your OTP to access the SNTC Rice Sourcing Portal is $Newotp. Please do not share this OTP with anyone. - SNTC AGRO TECHNOLOGY";
 
             $url = "http://www.truebulksms.biz/api.php?username=rijulbajaj&password=158190&sender=SNTCAL&sendto="
                   . $mobile
                   . "&message=" . urlencode($message)
-                  . "&PEID=1701172916686910712&templateid=1707176544745633588";
+                  . "&PEID=1701172916686910712&templateid=1777179577026239243";
             if ($user) {
                 OtpSms::send($url, $mobile, $user);
                 $userResponse = $user->toArray();
@@ -868,11 +868,11 @@ class PortalApiController extends Controller
             $user->update(['otp' => $Newotp]);
         }
 
-        $message = "SNTC rice sourcing OTP is $Newotp. Do not share this with anyone. - SNTC AGRO TECHNOLOGY";
+        $message = "Your OTP to access the SNTC Rice Sourcing Portal is $Newotp. Please do not share this OTP with anyone. - SNTC AGRO TECHNOLOGY";
         $url = "http://www.truebulksms.biz/api.php?username=rijulbajaj&password=158190&sender=SNTCAL&sendto="
               . $mobile
               . "&message=" . urlencode($message)
-              . "&PEID=1701172916686910712&templateid=1707176544745633588";
+              . "&PEID=1701172916686910712&templateid=1777179577026239243";
         $smsSent = OtpSms::send($url, $mobile, $user);
 
         return response()->json([
@@ -915,12 +915,12 @@ class PortalApiController extends Controller
                 $user->update(['otp' => $otp]);
                 $mobile = ($user->first()->mobile);
 
-                $message = "SNTC rice sourcing OTP is $otp. Do not share this with anyone. - SNTC AGRO TECHNOLOGY";
+                $message = "Your OTP to access the SNTC Rice Sourcing Portal is $otp. Please do not share this OTP with anyone. - SNTC AGRO TECHNOLOGY";
 
                 $url = "http://www.truebulksms.biz/api.php?username=rijulbajaj&password=158190&sender=SNTCAL&sendto="
                       . $mobile
                       . "&message=" . urlencode($message)
-                      . "&PEID=1701172916686910712&templateid=1707176544745633588";
+                      . "&PEID=1701172916686910712&templateid=1777179577026239243";
                 $smsUser = $user->first();
                 $smsSent = OtpSms::send($url, $mobile, $smsUser);
 
