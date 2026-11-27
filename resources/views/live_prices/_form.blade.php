@@ -54,6 +54,7 @@
                                                         <th>Min Price</th>
                                                         <th>Max Price</th>
                                                         <th>Up/Down</th>
+                                                        <th>Demand</th>
                                                         <th>Action</th>
                                                     </tr>
                                                     </thead>
@@ -65,6 +66,7 @@
                                                             $opening = null;
                                                             $closing = null;
                                                             $upDown = null;
+                                                            $demand = null;
                                                             $cropYear = null;
                                                             $cropGrade = null;
                                                             $monthStart = null;
@@ -81,6 +83,7 @@
                                                                     $monthEnd = $details->monthEnd;
                                                                     $max = $details->max_price;
                                                                     $upDown = $details->up_down;
+                                                                    $demand = $details->demand;
                                                                     $cropYear = $details->cropYear;
                                                                     $cropGrade = $details->cropGrade;
                                                                 }
@@ -133,6 +136,9 @@
                                                                     </td>
                                                                     <td class="col-md-1">
                                                                         {!! Form::select('up_down['.str_replace(' ' , '_' , $keyy).']['.$form->id.']',['up'=>'Up','down'=>'Down','stable'=>'Stable'],$upDown,['class'=>'form-control']) !!}
+                                                                    </td>
+                                                                    <td class="col-md-1">
+                                                                        {!! Form::select('demand['.str_replace(' ' , '_' , $keyy).']['.$form->id.']', ['' => '--'] + \App\LivePrice::DEMAND_OPTIONS, $demand, ['class'=>'form-control']) !!}
                                                                     </td>
                                                                     <td class="col-md-1">
                                                                         <input type="submit" name="submitPrice" id="submitPrice" value="Submit">
@@ -188,6 +194,7 @@
                                                     <th>Min Price</th>
                                                     <th>Max Price</th>
                                                     <th>Up/Down</th>
+                                                    <th>Demand</th>
                                                 </tr>
                                                 </thead>
                                                 <tbody>
@@ -202,6 +209,7 @@
                                                         $monthStart = null;
                                                         $monthEnd = null;
                                                         $upDown = null;
+                                                        $demand = null;
                                                         $cropYear = null;
                                                         $cropGrade = null;
 
@@ -215,6 +223,7 @@
                                                                 $monthStart = $details->monthStart;
                                                                 $monthEnd = $details->monthEnd;
                                                                 $upDown = $details->up_down;
+                                                                $demand = $details->demand;
                                                                 $cropYear = $details->cropYear;
                                                                 $cropGrade = $details->cropGrade;
                                                             }
@@ -263,6 +272,9 @@
                                                             </td>
                                                             <td>
                                                                 {!! Form::select('up_down['.str_replace(' ' , '_' , $keyy).']['.$form->id.']',['up'=>'Up','down'=>'Down','stable'=>'Stable'],$upDown,['class'=>'form-control']) !!}
+                                                            </td>
+                                                            <td>
+                                                                {!! Form::select('demand['.str_replace(' ' , '_' , $keyy).']['.$form->id.']', ['' => '--'] + \App\LivePrice::DEMAND_OPTIONS, $demand, ['class'=>'form-control']) !!}
                                                             </td>
 
                                                             <td class="col-md-1">

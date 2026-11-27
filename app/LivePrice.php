@@ -10,7 +10,13 @@ class LivePrice extends Model
     public const TIMEZONE = 'Asia/Kolkata';
 
     protected $table = 'live_prices';
-    protected $fillable = ['name', 'form', 'cropGrade', 'cropYear', 'min_price', 'max_price', 'state', 'up_down', 'state_order','opening','closing','monthStart','monthEnd','is_updated_by_admin', 'status', 'created_at', 'updated_at'];
+    protected $fillable = ['name', 'form', 'cropGrade', 'cropYear', 'min_price', 'max_price', 'state', 'up_down', 'demand', 'state_order','opening','closing','monthStart','monthEnd','is_updated_by_admin', 'status', 'created_at', 'updated_at'];
+
+    public const DEMAND_OPTIONS = [
+        'low' => 'Low',
+        'medium' => 'Medium',
+        'high' => 'High',
+    ];
 
     public function freshTimestamp()
     {

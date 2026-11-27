@@ -87,6 +87,7 @@ use App\VendorUserMap;
 use App\WebRiceFormMap;
 use App\UserInterestedMap;
 use App\ServiceProviderUserMap;
+use App\Support\OtpSms;
 use App\Support\PortalProfileDisplay;
 use Razorpay\Api\Api;
 use Exception;
@@ -678,12 +679,14 @@ class PortalApiController extends Controller
                   . "&message=" . urlencode($message)
                   . "&PEID=1701172916686910712&templateid=1707176544745633588";
             if ($user) {
-                file_get_contents($url);
+                OtpSms::send($url, $mobile, $user);
                 $userResponse = $user->toArray();
                 unset($userResponse['otp']);
                 return response()->json([
                     'status' => true,
-                    'message' => 'OTP sent successfully',
+                    'message' => OtpSms::canSend($mobile, $user)
+                        ? 'OTP sent successfully'
+                        : 'OTP generated. SMS is available for Indian numbers only.',
                     'data' => $userResponse
                 ], 200);
             } else {
@@ -870,11 +873,13 @@ class PortalApiController extends Controller
               . $mobile
               . "&message=" . urlencode($message)
               . "&PEID=1701172916686910712&templateid=1707176544745633588";
-        file_get_contents($url);
+        $smsSent = OtpSms::send($url, $mobile, $user);
 
         return response()->json([
             'status' => true,
-            'message' => 'OTP sent successfully on ' . $mobile,
+            'message' => $smsSent
+                ? 'OTP sent successfully on ' . $mobile
+                : 'OTP generated. SMS is available for Indian numbers only.',
             'data' => ['user_id' => $user->id],
             'isVerified' => ($user->is_INR_active == 1) ? true : false
         ], 200);
@@ -916,11 +921,15 @@ class PortalApiController extends Controller
                       . $mobile
                       . "&message=" . urlencode($message)
                       . "&PEID=1701172916686910712&templateid=1707176544745633588";
-                file_get_contents($url);
+                $smsUser = $user->first();
+                $smsSent = OtpSms::send($url, $mobile, $smsUser);
 
-                // file_get_contents('http://www.truebulksms.biz/api.php?username=rijulbajaj&password=158190&sender=SNTCAL&sendto=' . $mobile . '&message=Thank+you+for+registering+on+SNTC+Rice+Live+Pricing+App.+Your+OTP+Code+is+' . $otp . '.+SNTCAL&PEID=1701172916686910712&templateid=1707172924575773908');
-
-                return response()->json(['status' => true, 'message' =>  'OTP send successfully'], 200);
+                return response()->json([
+                    'status' => true,
+                    'message' => $smsSent
+                        ? 'OTP send successfully'
+                        : 'OTP generated. SMS is available for Indian numbers only.',
+                ], 200);
             } else {
                 return response()->json(['status' => false, 'message' => $mobile . ' not available in records'], 401);
             }

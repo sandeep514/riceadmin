@@ -285,6 +285,7 @@ class LivePricesController extends Controller
                         $priceModel->max_price  = $request->max[$state][$form];
                         $priceModel->state      = $state;
                         $priceModel->up_down    = $request->up_down[$state][$form];
+                        $priceModel->demand     = $request->demand[$state][$form] ?? null;
                         $priceModel->opening    = $request->opening[$state][$form]??'';
                         $priceModel->closing    = $request->closing[$state][$form]??'';
                         $priceModel->monthStart    = $request->monthStart[$state][$form]??'';
@@ -384,6 +385,9 @@ class LivePricesController extends Controller
         $monthStart     =   $request->monthStart[$state][$form]??'';
         $monthEnd       =   $request->monthEnd[$state][$form]??'';
         $up_down        =   (array_key_exists($form, $request->up_down[$state])? $request->up_down[$state][$form] : 'up' );
+        $demand         =   (array_key_exists($form, $request->demand[$state] ?? [])
+            ? ($request->demand[$state][$form] !== '' ? $request->demand[$state][$form] : null)
+            : null);
 
 
         $now = Carbon::now(config('app.timezone', 'Asia/Kolkata'));
@@ -401,6 +405,10 @@ class LivePricesController extends Controller
             ->orderBy('id', 'desc')
             ->first();
 
+        if ($demand === null) {
+            $demand = $previousRow?->demand;
+        }
+
         LivePrice::create([
             'min_price' => $min_price,
             'max_price' => $max_price,
@@ -411,6 +419,7 @@ class LivePricesController extends Controller
             'monthStart' => $monthStart,
             'monthEnd' => $monthEnd,
             'up_down' => $up_down,
+            'demand' => $demand,
             'name' => $name,
             'form' => $form,
             'cropYear' => $cropYear,
@@ -684,6 +693,7 @@ class LivePricesController extends Controller
                 'monthStart' => $v->monthStart ?? '',
                 'monthEnd' => $v->monthEnd ?? '',
                 'up_down' => $v->up_down,
+                'demand' => $v->demand,
                 'created_at' => $currentTimestamp,
                 'updated_at' => $currentTimestamp,
             ];
@@ -735,6 +745,9 @@ class LivePricesController extends Controller
             'up_down' => array_key_exists($form, $request->up_down[$state] ?? [])
                 ? $request->up_down[$state][$form]
                 : ($previousRow?->up_down ?? 'up'),
+            'demand' => array_key_exists($form, $request->demand[$state] ?? [])
+                ? (($request->demand[$state][$form] !== '') ? $request->demand[$state][$form] : null)
+                : ($previousRow?->demand),
             'tradeFor' => $previousRow?->tradeFor ?? 1,
             'farmingType' => $previousRow?->farmingType ?? 1,
             'state_order' => $previousRow?->state_order,

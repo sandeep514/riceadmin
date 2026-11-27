@@ -44,6 +44,7 @@ use App\BrandAvailability;
 use App\USD_prices;
 use App\Export\CalculatorExport;
 use App\Jobs\ExportUsdPricesMailJob;
+use App\Support\OtpSms;
 use App\Support\UsdPricePackingFilter;
 // use Illuminate\Support\Facades\Hash;
 use Carbon\Carbon;
@@ -323,7 +324,11 @@ class ApiController extends Controller
             if ($userModel->status == 0) {
                 $Newotp = $userModel->otp;
                 $mobile = $userModel->mobile;
-                file_get_contents('http://www.truebulksms.biz/api.php?username=rijulbajaj&password=158190&sender=SNTCAL&sendto=' . $mobile . '&message=Thank+you+for+registering+on+SNTC+Rice+Live+Pricing+App.+Your+OTP+Code+is+'.$Newotp.'.+SNTCAL&PEID=1701172916686910712&templateid=1707172924575773908');
+                OtpSms::send(
+                    'http://www.truebulksms.biz/api.php?username=rijulbajaj&password=158190&sender=SNTCAL&sendto=' . $mobile . '&message=Thank+you+for+registering+on+SNTC+Rice+Live+Pricing+App.+Your+OTP+Code+is+'.$Newotp.'.+SNTCAL&PEID=1701172916686910712&templateid=1707172924575773908',
+                    $mobile,
+                    $userModel
+                );
 
                 if ($userModel->email != null) {
                     $response = MailController::generateMailForOTPThanks($userModel->email, 'no@replay.in', 'SNTC GROUP', 'Thank you for registering on SNTC Rice Live Pricing App.', 'Thank you for registering on SNTC Rice Live Pricing App.', $Newotp);
@@ -524,14 +529,22 @@ class ApiController extends Controller
             $message = "Dear Customer, Your SNTC live pricing premium membership is now active, we are so excited to unlock PREMIUM benefits for you , Enjoy free live prices for the all the rice products. TCA.";
             $response = null;
             if ($isOTP == true) {
-                file_get_contents('http://www.truebulksms.biz/api.php?username=rijulbajaj&password=158190&sender=SNTCAL&sendto=' . $number . '&message=' . urlencode($message));
+                OtpSms::send(
+                    'http://www.truebulksms.biz/api.php?username=rijulbajaj&password=158190&sender=SNTCAL&sendto=' . $number . '&message=' . urlencode($message),
+                    $number,
+                    $user
+                );
                 if ($user->email != null) {
                     $response = MailController::generateMail($user->email, 'no@replay.in', 'SNTC GROUP', $message, 'SNTC Live Pricing Premium Membership ');
                 }
             }
 
             if ($isOTP == false) {
-                file_get_contents('http://www.truebulksms.biz/api.php?username=rijulbajaj&password=158190&sender=SNTCAL&sendto=' . $number . '&message=Your%20forgot%20password%20OTP%20for%20SNTC%20Rice%20Live%20Pricing%20App%20is+' . $otp . '.SNTCAL&PEID=1701172916686910712&templateid=1707172924586815812');
+                OtpSms::send(
+                    'http://www.truebulksms.biz/api.php?username=rijulbajaj&password=158190&sender=SNTCAL&sendto=' . $number . '&message=Your%20forgot%20password%20OTP%20for%20SNTC%20Rice%20Live%20Pricing%20App%20is+' . $otp . '.SNTCAL&PEID=1701172916686910712&templateid=1707172924586815812',
+                    $number,
+                    $user
+                );
                 if ($user->email != null) {
                     $response = MailController::generateMailForOTP($user->email, 'no@replay.in', 'SNTC GROUP', null, 'SNTC OTP Verification ', $otp);
                 }
@@ -579,7 +592,11 @@ class ApiController extends Controller
         User::where('id', $user->id)->update(['otp' => $otp]);
 
         $mobile = $user->mobile;
-        file_get_contents('http://www.truebulksms.biz/api.php?username=rijulbajaj&password=158190&sender=SNTCAL&sendto=' . $mobile . '&message=Thank+you+for+registering+on+SNTC+Rice+Live+Pricing+App.+Your+OTP+Code+is+'.$otp.'.+SNTCAL&PEID=1701172916686910712&templateid=1707172924575773908');
+        OtpSms::send(
+            'http://www.truebulksms.biz/api.php?username=rijulbajaj&password=158190&sender=SNTCAL&sendto=' . $mobile . '&message=Thank+you+for+registering+on+SNTC+Rice+Live+Pricing+App.+Your+OTP+Code+is+'.$otp.'.+SNTCAL&PEID=1701172916686910712&templateid=1707172924575773908',
+            $mobile,
+            $user
+        );
         $response = null;
         if ($user->email != null) {
             $response = MailController::generateMailForOTPThanks($user->email, 'no@replay.in', 'SNTC GROUP', 'Thank you for registering on SNTC Rice Live Pricing App.', 'Thank you for registering on SNTC Rice Live Pricing App.', $otp);
@@ -3427,7 +3444,11 @@ class ApiController extends Controller
 
 
         User::where('mobile', $request->mobile)->update(['otp' => $otp]);
-        file_get_contents('http://www.truebulksms.biz/api.php?username=rijulbajaj&password=158190&sender=SNTCAL&sendto=' . $request->mobile . '&message=Thank+you+for+registering+on+SNTC+Rice+Live+Pricing+App.+Your+OTP+Code+is+' . $otp . '.+SNTCAL&PEID=1701172916686910712&templateid=1707172924575773908');
+        OtpSms::send(
+            'http://www.truebulksms.biz/api.php?username=rijulbajaj&password=158190&sender=SNTCAL&sendto=' . $request->mobile . '&message=Thank+you+for+registering+on+SNTC+Rice+Live+Pricing+App.+Your+OTP+Code+is+' . $otp . '.+SNTCAL&PEID=1701172916686910712&templateid=1707172924575773908',
+            $request->mobile,
+            $user
+        );
 
         if ($user) {
             if ($user->email != null) {

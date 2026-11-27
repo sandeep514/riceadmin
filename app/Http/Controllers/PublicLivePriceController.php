@@ -172,6 +172,7 @@ class PublicLivePriceController extends Controller
                 'min_price' => $row->min_price,
                 'max_price' => $row->max_price,
                 'up_down' => $row->up_down,
+                'demand' => $row->demand,
                 'opening' => $row->opening,
             ];
         }

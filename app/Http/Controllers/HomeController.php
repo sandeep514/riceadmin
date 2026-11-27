@@ -76,6 +76,7 @@ class HomeController extends Controller
             'max_price',
             'state',
             'up_down',
+            'demand',
             'opening',
             'closing',
             'monthStart',

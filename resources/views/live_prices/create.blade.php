@@ -93,6 +93,7 @@
                                                 <th>Closing</th>
                                                 <th>State</th>
                                                 <th>Up/Down</th>
+                                                <th>Demand</th>
                                                 <th>Created At</th>
                                                 <th>Action</th>
                                             </tr>
@@ -110,6 +111,7 @@
                                                         <td>{{ $price->closing }}</td>
                                                         <td>{{ ucwords(str_replace('_',' ',$price->state)) }}</td>
                                                         <td>{{ $price->up_down }}</td>
+                                                        <td>{{ $price->demand }}</td>
                                                         <td>{{ $price->created_at }}</td>
                                                         {{-- <td>{{ $price->created_at->diffForHumans() }}</td> --}}
                                                         <td>
