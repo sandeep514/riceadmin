@@ -145,9 +145,109 @@
                                 </div>
                             </div>
                         </div>
-                        <input type="submit" name="submit" value="Submit" class="btn btn-primary btn-sm" style="float: right">
+                        <div style="float: right; display: flex; gap: 8px; align-items: center;">
+                            <button type="button" class="btn btn-info btn-sm" id="btn-search-today-records">
+                                <i class="fa fa-search"></i> Search today records
+                            </button>
+                            <input type="submit" name="submit" value="Submit" class="btn btn-primary btn-sm">
+                        </div>
                     </div>
                 </form>
+
+                {{-- Search today / filtered records modal --}}
+                <div class="modal fade" id="paddy-today-search-modal" tabindex="-1" role="dialog" aria-labelledby="paddyTodaySearchLabel">
+                    <div class="modal-dialog modal-lg" role="document" style="width: 92%; max-width: 1100px;">
+                        <div class="modal-content">
+                            <div class="modal-header">
+                                <button type="button" class="close" data-dismiss="modal" aria-label="Close"><span aria-hidden="true">&times;</span></button>
+                                <h4 class="modal-title" id="paddyTodaySearchLabel">Search paddy price records</h4>
+                            </div>
+                            <div class="modal-body">
+                                <form id="paddy-today-search-form" class="form-horizontal" style="margin-bottom: 12px;">
+                                    <div class="row">
+                                        <div class="form-group col-md-4">
+                                            <label for="modal-paddy-state">State</label>
+                                            <select class="form-control" id="modal-paddy-state" name="state">
+                                                <option value="">-- All States --</option>
+                                                @foreach($paddyStateModel as $v)
+                                                    <option value="{{ $v->id }}">{{ $v->state }}</option>
+                                                @endforeach
+                                            </select>
+                                        </div>
+                                        <div class="form-group col-md-4">
+                                            <label for="modal-paddy-mandi">Mandi</label>
+                                            <select class="form-control" id="modal-paddy-mandi" name="mandi">
+                                                <option value="">-- All Mandis --</option>
+                                                @foreach($paddyMandiModel as $v)
+                                                    <option value="{{ $v->id }}" data-state-id="{{ $v->state_id }}">{{ $v->mandi }}</option>
+                                                @endforeach
+                                            </select>
+                                        </div>
+                                        <div class="form-group col-md-4">
+                                            <label for="modal-paddy-date">Date</label>
+                                            <input type="date" class="form-control" id="modal-paddy-date" name="date" value="{{ date('Y-m-d') }}" max="{{ date('Y-m-d') }}">
+                                        </div>
+                                        <div class="form-group col-md-4">
+                                            <label for="modal-paddy-crop-year">Crop Year</label>
+                                            <select class="form-control" id="modal-paddy-crop-year" name="crop_year">
+                                                <option value="">-- All Years --</option>
+                                                @for($year = (int) date('Y'); $year >= (int) date('Y') - 5; $year--)
+                                                    <option value="{{ $year }}">{{ $year }}</option>
+                                                @endfor
+                                            </select>
+                                        </div>
+                                        <div class="form-group col-md-4">
+                                            <label for="modal-paddy-quality">Quality</label>
+                                            <select class="form-control" id="modal-paddy-quality" name="quality_id">
+                                                <option value="">-- All Qualities --</option>
+                                                @foreach($quality as $v)
+                                                    <option value="{{ $v->id }}">{{ $v->type_label }} - {{ $v->quality }}</option>
+                                                @endforeach
+                                            </select>
+                                        </div>
+                                        <div class="form-group col-md-4" style="padding-top: 24px;">
+                                            <button type="submit" class="btn btn-primary btn-sm">
+                                                <i class="fa fa-filter"></i> Search
+                                            </button>
+                                            <button type="button" class="btn btn-default btn-sm" id="modal-paddy-reset">
+                                                Reset to today
+                                            </button>
+                                        </div>
+                                    </div>
+                                </form>
+                                <div id="paddy-today-search-status" class="text-muted" style="margin-bottom: 8px;">Select filters and click Search.</div>
+                                <div class="table-responsive">
+                                    <table class="table table-bordered table-striped table-condensed" id="paddy-today-search-table" width="100%">
+                                        <thead>
+                                            <tr>
+                                                <th>ID</th>
+                                                <th>Mandi</th>
+                                                <th>State</th>
+                                                <th>Quality</th>
+                                                <th>Crop Year</th>
+                                                <th>Min Hand</th>
+                                                <th>Max Hand</th>
+                                                <th>Min Machine</th>
+                                                <th>Max Machine</th>
+                                                <th>Moisture</th>
+                                                <th>Arrivals</th>
+                                                <th>Change</th>
+                                                <th>Date</th>
+                                                <th></th>
+                                            </tr>
+                                        </thead>
+                                        <tbody>
+                                            <tr class="js-empty-row"><td colspan="14" class="text-center text-muted">No results yet.</td></tr>
+                                        </tbody>
+                                    </table>
+                                </div>
+                            </div>
+                            <div class="modal-footer">
+                                <button type="button" class="btn btn-default" data-dismiss="modal">Close</button>
+                            </div>
+                        </div>
+                    </div>
+                </div>
                     <div class="responsiveTabs basmatitabs">
                         <div id="myTabContent" class="tab-content" >
                             <div class="">
@@ -389,6 +489,130 @@
         });
 
         loadMandis($state.val(), oldMandi);
+
+        // --- Search today records modal ---
+        var todaySearchUrl = @json(route('search.paddy.price.records'));
+        var $modalState = $('#modal-paddy-state');
+        var $modalMandi = $('#modal-paddy-mandi');
+        var modalMandiOptions = $modalMandi.find('option[data-state-id]').clone();
+
+        function loadModalMandis(stateId, selectedMandi) {
+            $modalMandi.empty().append('<option value="">-- All Mandis --</option>');
+            if (!stateId) {
+                modalMandiOptions.each(function () {
+                    $modalMandi.append($(this).clone());
+                });
+            } else {
+                modalMandiOptions.each(function () {
+                    var $option = $(this);
+                    if (String($option.data('state-id')) === String(stateId)) {
+                        $modalMandi.append($option.clone());
+                    }
+                });
+            }
+            if (selectedMandi && $modalMandi.find('option[value="' + selectedMandi + '"]').length) {
+                $modalMandi.val(String(selectedMandi));
+            } else {
+                $modalMandi.val('');
+            }
+        }
+
+        $modalState.on('change', function () {
+            loadModalMandis($(this).val(), '');
+        });
+
+        function escapeHtml(str) {
+            return String(str == null ? '' : str)
+                .replace(/&/g, '&amp;')
+                .replace(/</g, '&lt;')
+                .replace(/>/g, '&gt;')
+                .replace(/"/g, '&quot;')
+                .replace(/'/g, '&#39;');
+        }
+
+        function renderTodaySearchRows(rows) {
+            var $tbody = $('#paddy-today-search-table tbody').empty();
+            if (!rows || !rows.length) {
+                $tbody.append('<tr class="js-empty-row"><td colspan="14" class="text-center text-muted">No records found.</td></tr>');
+                return;
+            }
+            $.each(rows, function (_, row) {
+                $tbody.append(
+                    '<tr>' +
+                        '<td>' + escapeHtml(row.id) + '</td>' +
+                        '<td>' + escapeHtml(row.mandi || '—') + '</td>' +
+                        '<td>' + escapeHtml(row.state || '—') + '</td>' +
+                        '<td>' + escapeHtml(row.quality || '—') + '</td>' +
+                        '<td>' + escapeHtml(row.crop_year || '—') + '</td>' +
+                        '<td>' + escapeHtml(row.min_hand || '—') + '</td>' +
+                        '<td>' + escapeHtml(row.max_hand || '—') + '</td>' +
+                        '<td>' + escapeHtml(row.min_machine || '—') + '</td>' +
+                        '<td>' + escapeHtml(row.max_machine || '—') + '</td>' +
+                        '<td>' + escapeHtml(row.moisture || '—') + '</td>' +
+                        '<td>' + escapeHtml(row.arrivals || '—') + '</td>' +
+                        '<td>' + escapeHtml(row.change || '—') + '</td>' +
+                        '<td>' + escapeHtml(row.date || '—') + '</td>' +
+                        '<td><a class="btn btn-primary btn-xs" href="' + escapeHtml(row.edit_url) + '"><i class="fa fa-pencil"></i> Edit</a></td>' +
+                    '</tr>'
+                );
+            });
+        }
+
+        function runTodaySearch() {
+            var params = {
+                state: $modalState.val() || '',
+                mandi: $modalMandi.val() || '',
+                date: $('#modal-paddy-date').val() || '',
+                crop_year: $('#modal-paddy-crop-year').val() || '',
+                quality_id: $('#modal-paddy-quality').val() || ''
+            };
+            $('#paddy-today-search-status').text('Searching…');
+            $.getJSON(todaySearchUrl, params)
+                .done(function (resp) {
+                    var rows = (resp && resp.data) ? resp.data : [];
+                    var count = resp && typeof resp.count === 'number' ? resp.count : rows.length;
+                    var dateLabel = (resp && resp.date) ? resp.date : (params.date || 'today');
+                    $('#paddy-today-search-status').text(count + ' record(s) for ' + dateLabel + '.');
+                    renderTodaySearchRows(rows);
+                })
+                .fail(function () {
+                    $('#paddy-today-search-status').text('Search failed. Try again.');
+                    renderTodaySearchRows([]);
+                });
+        }
+
+        $('#btn-search-today-records').on('click', function () {
+            // Prefill from the create form (date defaults to today).
+            var formState = $state.val() || '';
+            var formMandi = $mandi.val() || '';
+            var formDate = $('input[name="date"]').val() || @json(date('Y-m-d'));
+            var formCropYear = $('select[name="crop_year"]').val() || '';
+            var formQuality = $('select[name="quality_id"]').val() || '';
+
+            $('#modal-paddy-date').val(formDate);
+            $('#modal-paddy-crop-year').val(formCropYear);
+            $('#modal-paddy-quality').val(formQuality);
+            $modalState.val(formState);
+            loadModalMandis(formState, formMandi);
+
+            $('#paddy-today-search-modal').modal('show');
+            runTodaySearch();
+        });
+
+        $('#paddy-today-search-form').on('submit', function (e) {
+            e.preventDefault();
+            runTodaySearch();
+        });
+
+        $('#modal-paddy-reset').on('click', function () {
+            var today = @json(date('Y-m-d'));
+            $modalState.val('');
+            loadModalMandis('', '');
+            $('#modal-paddy-date').val(today);
+            $('#modal-paddy-crop-year').val('');
+            $('#modal-paddy-quality').val('');
+            runTodaySearch();
+        });
 
         $('#market-paddy-status').on('change', function () {
             var status = $(this).val();

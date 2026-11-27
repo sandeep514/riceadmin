@@ -78,6 +78,65 @@ class PaddyPriceController extends Controller
     }
 
     /**
+     * AJAX: filter paddy price rows by state / mandi / date / crop year / quality.
+     * Defaults date to today when omitted.
+     */
+    public function searchRecords(Request $request)
+    {
+        $date = $this->validFilterDate($request->input('date')) ?: Carbon::now(config('app.timezone', 'Asia/Kolkata'))->format('Y-m-d');
+        $stateId = $request->filled('state') ? (int) $request->input('state') : null;
+        $mandiId = $request->filled('mandi') ? (int) $request->input('mandi') : null;
+        $qualityId = $request->filled('quality_id') ? (int) $request->input('quality_id') : null;
+        $cropYear = $request->filled('crop_year') ? (int) $request->input('crop_year') : null;
+
+        $dayStart = Carbon::parse($date, config('app.timezone', 'Asia/Kolkata'))->startOfDay();
+        $dayEnd = $dayStart->copy()->endOfDay();
+
+        $rows = PaddyPrice::with(['getMandi_rel', 'getState_rel', 'quality_rel'])
+            ->where('created_at', '>=', $dayStart)
+            ->where('created_at', '<=', $dayEnd)
+            ->when($stateId, fn ($q) => $q->where('state', $stateId))
+            ->when($mandiId, fn ($q) => $q->where('mandi', $mandiId))
+            ->when($qualityId, fn ($q) => $q->where('quality_id', $qualityId))
+            ->when($cropYear, fn ($q) => $q->where('crop_year', $cropYear))
+            ->orderByDesc('id')
+            ->limit(200)
+            ->get()
+            ->map(function (PaddyPrice $row) {
+                $quality = $row->quality_rel;
+
+                return [
+                    'id' => $row->id,
+                    'mandi' => optional($row->getMandi_rel)->mandi,
+                    'state' => optional($row->getState_rel)->state,
+                    'quality' => $quality
+                        ? trim(($quality->type_label ?? '').' - '.($quality->quality ?? ''), ' -')
+                        : null,
+                    'crop_year' => $row->crop_year,
+                    'min_hand' => $row->min_hand_cutting_price,
+                    'max_hand' => $row->hand_cutting_price,
+                    'min_machine' => $row->min_machine_cutting_price,
+                    'max_machine' => $row->machine_cutting_price,
+                    'moisture' => $row->moisture,
+                    'arrivals' => $row->total_arrivals,
+                    'change' => $row->change,
+                    'date' => $row->created_at
+                        ? $row->created_at->copy()->timezone('Asia/Kolkata')->format('Y-m-d')
+                        : null,
+                    'edit_url' => route('edit.paddy.price', $row->id),
+                ];
+            })
+            ->values();
+
+        return response()->json([
+            'status' => true,
+            'date' => $date,
+            'count' => $rows->count(),
+            'data' => $rows,
+        ]);
+    }
+
+    /**
      * Save admin-chosen default "View by" (Mandis / Crops) for paddy prices.
      * Frontend reads it from the prices API to keep the same button active.
      */
