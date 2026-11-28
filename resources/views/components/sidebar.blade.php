@@ -800,6 +800,7 @@
                 'activity.last-login-users',
                 'activity.plan-page',
                 'activity.new-users',
+                'activity.expiring-users',
             ], true) ? 'active' : '' }}">
                 <a href="javascript:void(0)">
                     <i class="fa fa-history"></i>
@@ -817,6 +818,9 @@
                     </li>
                     <li class="{{ $currentRoute === 'activity.new-users' ? 'active' : '' }}">
                         <a href="{{ route('activity.new-users') }}"><i class="fa fa-circle-o"></i> New Users</a>
+                    </li>
+                    <li class="{{ $currentRoute === 'activity.expiring-users' ? 'active' : '' }}">
+                        <a href="{{ route('activity.expiring-users') }}"><i class="fa fa-circle-o"></i> Expiring / Expired Users</a>
                     </li>
                 </ul>
             </li>

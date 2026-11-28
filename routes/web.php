@@ -1171,5 +1171,6 @@ Route::group(['prefix'=>'administrator'], function(){
     Route::get('activity/last-login-users', ['as' => 'activity.last-login-users', 'uses' => 'ActivityLogController@lastLoginUsers']);
     Route::get('activity/plan-page', ['as' => 'activity.plan-page', 'uses' => 'ActivityLogController@planPageUsers']);
     Route::get('activity/new-users', ['as' => 'activity.new-users', 'uses' => 'ActivityLogController@newUsers']);
+    Route::get('activity/expiring-users', ['as' => 'activity.expiring-users', 'uses' => 'ActivityLogController@expiringUsers']);
 
 });

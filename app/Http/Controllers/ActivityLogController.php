@@ -139,6 +139,76 @@ class ActivityLogController extends Controller
         ));
     }
 
+    /**
+     * About-to-expire and already-expired users (web period_end / app expired_on).
+     * Two tabs: about | expired.
+     */
+    public function expiringUsers(Request $request)
+    {
+        $tab = strtolower(trim((string) $request->input('tab', 'about')));
+        if (! in_array($tab, ['about', 'expired'], true)) {
+            $tab = 'about';
+        }
+
+        $source = $this->normalizeSource($request->input('source', 'all'));
+        $window = (int) $request->input('window', 15);
+        if (! in_array($window, [7, 15, 30], true)) {
+            $window = 15;
+        }
+
+        $today = Carbon::now('Asia/Kolkata')->startOfDay();
+        $until = $today->copy()->addDays($window)->endOfDay();
+
+        $latestSub = WebUserSubscriptionModel::query()
+            ->select('user_id', DB::raw('MAX(period_end) as period_end'))
+            ->groupBy('user_id');
+
+        $query = User::query()
+            ->leftJoinSub($latestSub, 'wus', function ($join) {
+                $join->on('users.id', '=', 'wus.user_id');
+            })
+            ->select(
+                'users.*',
+                'wus.period_end as subscription_period_end',
+                DB::raw('COALESCE(wus.period_end, users.expired_on) as effective_expiry')
+            )
+            ->whereRaw('COALESCE(wus.period_end, users.expired_on) IS NOT NULL');
+
+        $this->applyClientUserScope($query, $source);
+
+        if ($tab === 'expired') {
+            $query->whereRaw('DATE(COALESCE(wus.period_end, users.expired_on)) < ?', [$today->format('Y-m-d')])
+                ->orderByRaw('DATE(COALESCE(wus.period_end, users.expired_on)) DESC');
+        } else {
+            $query->whereRaw('DATE(COALESCE(wus.period_end, users.expired_on)) >= ?', [$today->format('Y-m-d')])
+                ->whereRaw('DATE(COALESCE(wus.period_end, users.expired_on)) <= ?', [$until->format('Y-m-d')])
+                ->orderByRaw('DATE(COALESCE(wus.period_end, users.expired_on)) ASC');
+        }
+
+        $users = $query
+            ->with($this->userListRelations())
+            ->limit(2000)
+            ->get();
+
+        $sources = self::SOURCE_OPTIONS;
+        $windows = [
+            7 => 'Next 7 days',
+            15 => 'Next 15 days',
+            30 => 'Next 30 days',
+        ];
+
+        return view('activity_logs.expiring_users', compact(
+            'users',
+            'tab',
+            'source',
+            'sources',
+            'window',
+            'windows',
+            'today',
+            'until'
+        ));
+    }
+
     public function newUsers(Request $request)
     {
         $from = trim((string) $request->input('from'));
