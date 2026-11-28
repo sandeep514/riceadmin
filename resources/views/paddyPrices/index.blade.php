@@ -128,6 +128,14 @@
                         <div class="col-md-12">
                             <div>
                                 <div class="form-group col-md-3">
+                                    <label>Opening</label>
+                                    <input type="text" class="form-control" name="opening" value="{{ old('opening') }}" placeholder="Opening">
+                                </div>
+                                <div class="form-group col-md-3">
+                                    <label>Closing</label>
+                                    <input type="text" class="form-control" name="closing" value="{{ old('closing') }}" placeholder="Closing">
+                                </div>
+                                <div class="form-group col-md-3">
                                     <label>Moisture</label>
                                     <input type="text" class="form-control" name="moisture" value="{{ old('moisture') }}">
                                 </div>
@@ -173,6 +181,8 @@
                                                 <th>State</th>
                                                 <th>Quality</th>
                                                 <th>Crop Year</th>
+                                                <th>Opening</th>
+                                                <th>Closing</th>
                                                 <th>Min Hand</th>
                                                 <th>Max Hand</th>
                                                 <th>Min Machine</th>
@@ -185,7 +195,7 @@
                                             </tr>
                                         </thead>
                                         <tbody>
-                                            <tr class="js-empty-row"><td colspan="14" class="text-center text-muted">No results yet.</td></tr>
+                                            <tr class="js-empty-row"><td colspan="16" class="text-center text-muted">No results yet.</td></tr>
                                         </tbody>
                                     </table>
                                 </div>
@@ -300,6 +310,8 @@
                                                                 <th>{!! $sortLink('state', 'State') !!}</th>
                                                                 <th>{!! $sortLink('quality', 'Quality') !!}</th>
                                                                 <th>{!! $sortLink('crop_year', 'Crop Year') !!}</th>
+                                                                <th>{!! $sortLink('opening', 'Opening') !!}</th>
+                                                                <th>{!! $sortLink('closing', 'Closing') !!}</th>
                                                                 <th>{!! $sortLink('min_hand', 'Min Hand') !!}</th>
                                                                 <th>{!! $sortLink('max_hand', 'Max Hand') !!}</th>
                                                                 <th>{!! $sortLink('min_machine', 'Min Machine') !!}</th>
@@ -321,6 +333,8 @@
                                                                     <td>{{ optional($paddyPrice->getState_rel)->state }}</td>
                                                                     <td>{{ optional($paddyPrice->quality_rel)->quality ? ($paddyPrice->quality_rel->type_label.' - '.$paddyPrice->quality_rel->quality) : '—' }}</td>
                                                                     <td>{{ $paddyPrice->crop_year }}</td>
+                                                                    <td>{{ $paddyPrice->opening }}</td>
+                                                                    <td>{{ $paddyPrice->closing }}</td>
                                                                     <td>{{ $paddyPrice->min_hand_cutting_price }}</td>
                                                                     <td>{{ $paddyPrice->hand_cutting_price }}</td>
                                                                     <td>{{ $paddyPrice->min_machine_cutting_price }}</td>
@@ -487,7 +501,7 @@
             }
             var $tbody = $table.find('tbody').empty();
             if (!rows || !rows.length) {
-                $tbody.append('<tr class="js-empty-row"><td colspan="14" class="text-center text-muted">No records found.</td></tr>');
+                $tbody.append('<tr class="js-empty-row"><td colspan="16" class="text-center text-muted">No records found.</td></tr>');
                 return;
             }
             $.each(rows, function (_, row) {
@@ -498,6 +512,8 @@
                         '<td>' + escapeHtml(row.state || '—') + '</td>' +
                         '<td>' + escapeHtml(row.quality || '—') + '</td>' +
                         '<td>' + escapeHtml(row.crop_year || '—') + '</td>' +
+                        '<td>' + escapeHtml(row.opening || '—') + '</td>' +
+                        '<td>' + escapeHtml(row.closing || '—') + '</td>' +
                         '<td>' + escapeHtml(row.min_hand || '—') + '</td>' +
                         '<td>' + escapeHtml(row.max_hand || '—') + '</td>' +
                         '<td>' + escapeHtml(row.min_machine || '—') + '</td>' +

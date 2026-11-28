@@ -33,6 +33,8 @@
                 <th>State</th>
                 <th>Quality</th>
                 <th>Crop Year</th>
+                <th>Opening</th>
+                <th>Closing</th>
                 <th>Min Hand</th>
                 <th>Max Hand</th>
                 <th>Min Machine</th>
@@ -58,6 +60,8 @@
                         @endif
                     </td>
                     <td>{{ $paddyPrice->crop_year }}</td>
+                    <td>{{ $paddyPrice->opening }}</td>
+                    <td>{{ $paddyPrice->closing }}</td>
                     <td>{{ $paddyPrice->min_hand_cutting_price }}</td>
                     <td>{{ $paddyPrice->hand_cutting_price }}</td>
                     <td>{{ $paddyPrice->min_machine_cutting_price }}</td>
@@ -70,7 +74,7 @@
                 </tr>
             @empty
                 <tr>
-                    <td colspan="14">No records found.</td>
+                    <td colspan="16">No records found.</td>
                 </tr>
             @endforelse
         </tbody>

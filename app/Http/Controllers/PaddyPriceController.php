@@ -118,6 +118,8 @@ class PaddyPriceController extends Controller
                         ? trim(($quality->type_label ?? '').' - '.($quality->quality ?? ''), ' -')
                         : null,
                     'crop_year' => $row->crop_year,
+                    'opening' => $row->opening,
+                    'closing' => $row->closing,
                     'min_hand' => $row->min_hand_cutting_price,
                     'max_hand' => $row->hand_cutting_price,
                     'min_machine' => $row->min_machine_cutting_price,
@@ -212,6 +214,8 @@ class PaddyPriceController extends Controller
             $q->where(function ($inner) use ($like, $search) {
                 $inner->where('paddy_prices.id', 'like', $like)
                     ->orWhere('paddy_prices.crop_year', 'like', $like)
+                    ->orWhere('paddy_prices.opening', 'like', $like)
+                    ->orWhere('paddy_prices.closing', 'like', $like)
                     ->orWhere('paddy_prices.min_hand_cutting_price', 'like', $like)
                     ->orWhere('paddy_prices.hand_cutting_price', 'like', $like)
                     ->orWhere('paddy_prices.min_machine_cutting_price', 'like', $like)
@@ -281,6 +285,8 @@ class PaddyPriceController extends Controller
             'state' => ['join' => 'state', 'column' => 'paddyStates.state'],
             'quality' => ['join' => 'quality', 'column' => 'paddy_qualities.quality'],
             'crop_year' => 'paddy_prices.crop_year',
+            'opening' => 'paddy_prices.opening',
+            'closing' => 'paddy_prices.closing',
             'min_hand' => 'paddy_prices.min_hand_cutting_price',
             'max_hand' => 'paddy_prices.hand_cutting_price',
             'min_machine' => 'paddy_prices.min_machine_cutting_price',
@@ -388,6 +394,8 @@ class PaddyPriceController extends Controller
                 }),
             ],
             'crop_year' => 'required|integer|digits:4|min:1900|max:'.now()->year,
+            'opening' => 'nullable|string|max:256',
+            'closing' => 'nullable|string|max:256',
             'minHandCutting' => 'nullable|string|max:256',
             'handCutting' => 'nullable|string|max:256',
             'minMachineCutting' => 'nullable|string|max:256',
@@ -419,6 +427,8 @@ class PaddyPriceController extends Controller
             'state' => (int) $mandiData->state_id,
             'quality_id' => (int) $request->quality_id,
             'crop_year' => (int) $request->crop_year,
+            'opening' => $request->opening ?? '',
+            'closing' => $request->closing ?? '',
             'min_hand_cutting_price' => $request->minHandCutting ?? '----',
             'hand_cutting_price' => $request->handCutting ?? '----',
             'min_machine_cutting_price' => $request->minMachineCutting ?? '----',
@@ -502,6 +512,8 @@ class PaddyPriceController extends Controller
                 }),
             ],
             'crop_year' => 'required|integer|digits:4|min:1900|max:'.now()->year,
+            'opening' => 'nullable|string|max:256',
+            'closing' => 'nullable|string|max:256',
             'min_hand_cutting_price' => 'nullable|string|max:256',
             'hand_cutting_price' => 'nullable|string|max:256',
             'min_machine_cutting_price' => 'nullable|string|max:256',
@@ -527,6 +539,8 @@ class PaddyPriceController extends Controller
         $paddyPrice->state = (int) $mandiData->state_id;
         $paddyPrice->quality_id = (int) $request->quality_id;
         $paddyPrice->crop_year = (int) $request->crop_year;
+        $paddyPrice->opening = $request->opening ?? '';
+        $paddyPrice->closing = $request->closing ?? '';
         $paddyPrice->min_hand_cutting_price = $request->min_hand_cutting_price ?? '----';
         $paddyPrice->hand_cutting_price = $request->hand_cutting_price ?? '----';
         $paddyPrice->min_machine_cutting_price = $request->min_machine_cutting_price ?? '----';

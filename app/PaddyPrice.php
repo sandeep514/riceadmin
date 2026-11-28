@@ -19,6 +19,8 @@ class PaddyPrice extends Model
         'state',
         'quality_id',
         'crop_year',
+        'opening',
+        'closing',
         'min_hand_cutting_price',
         'hand_cutting_price', // max hand cutting price
         'min_machine_cutting_price',

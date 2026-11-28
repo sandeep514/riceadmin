@@ -23,6 +23,8 @@ class PaddyPriceExport implements FromCollection, WithHeadings, WithStyles, Shou
             'State',
             'Quality',
             'Crop Year',
+            'Opening',
+            'Closing',
             'Min Hand Cutting Price',
             'Max Hand Cutting Price',
             'Min Machine Cutting Price',
@@ -46,6 +48,8 @@ class PaddyPriceExport implements FromCollection, WithHeadings, WithStyles, Shou
                     ? ($item->quality_rel->type_label.' - '.$item->quality_rel->quality)
                     : '',
                 $item->crop_year,
+                $this->blankZeroOrNull($item->opening),
+                $this->blankZeroOrNull($item->closing),
                 $this->blankZeroOrNull($item->min_hand_cutting_price),
                 $this->blankZeroOrNull($item->hand_cutting_price),
                 $this->blankZeroOrNull($item->min_machine_cutting_price),

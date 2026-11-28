@@ -146,6 +146,20 @@
 
                                 <div class="row">
                                     <div class="form-group col-md-3">
+                                        <label>Opening</label>
+                                        <input type="text" class="form-control" name="opening" value="{{ old('opening', $paddyPrice->opening) }}" placeholder="Opening">
+                                        @error('opening')
+                                            <span class="text-danger">{{ $message }}</span>
+                                        @enderror
+                                    </div>
+                                    <div class="form-group col-md-3">
+                                        <label>Closing</label>
+                                        <input type="text" class="form-control" name="closing" value="{{ old('closing', $paddyPrice->closing) }}" placeholder="Closing">
+                                        @error('closing')
+                                            <span class="text-danger">{{ $message }}</span>
+                                        @enderror
+                                    </div>
+                                    <div class="form-group col-md-3">
                                         <label>Moisture</label>
                                         <input type="text" class="form-control" name="moisture" value="{{ old('moisture', $paddyPrice->moisture) }}">
                                         @error('moisture')
