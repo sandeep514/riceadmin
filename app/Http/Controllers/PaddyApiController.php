@@ -27,101 +27,65 @@ use Maatwebsite\Excel\Facades\Excel;
 class PaddyApiController extends Controller
 {
     /**
-     * IST calendar today + yesterday (Y-m-d). Used for per-crop/mandi fallback.
-     *
-     * @return array{0: string, 1: string}
+     * IST calendar today (Y-m-d).
      */
-    private function paddyTodayYesterdayDates(): array
+    private function paddyTodayDate(): string
     {
-        $today = Carbon::now('Asia/Kolkata')->toDateString();
-        $yesterday = Carbon::now('Asia/Kolkata')->subDay()->toDateString();
-
-        return [$today, $yesterday];
+        return Carbon::now('Asia/Kolkata')->toDateString();
     }
 
     /**
-     * Restrict a paddy price query to IST calendar today OR yesterday.
+     * Resolve crop year: prefer requested year if it has any price rows;
+     * otherwise fall back to all years.
      *
-     * @param  \Illuminate\Database\Eloquent\Builder  $query
-     * @return \Illuminate\Database\Eloquent\Builder
-     */
-    private function scopePaddyTodayOrYesterday($query)
-    {
-        [$today, $yesterday] = $this->paddyTodayYesterdayDates();
-
-        return $query->where(function ($q) use ($today, $yesterday) {
-            $q->whereDate('created_at', $today)
-                ->orWhereDate('created_at', $yesterday);
-        });
-    }
-
-    /**
-     * Resolve crop year: prefer requested year if it has today/yesterday rows;
-     * otherwise fall back to all years (same empty-year behavior as before).
-     *
-     * @return array{0: ?string, 1: bool} [cropYear, hasWindowRows]
+     * @return array{0: ?string, 1: bool} [cropYear, hasRows]
      */
     private function resolvePaddyCropYearForWindow($stateId, $mandiId, ?string $requestedCropYear): array
     {
         $cropYear = $requestedCropYear;
-        $hasRows = $this->scopePaddyTodayOrYesterday(
-            $this->paddyPriceBaseQuery($stateId, $mandiId, $cropYear)
-        )->exists();
+        $hasRows = $this->paddyPriceBaseQuery($stateId, $mandiId, $cropYear)->exists();
 
         if ($cropYear !== null && ! $hasRows) {
             $cropYear = null;
-            $hasRows = $this->scopePaddyTodayOrYesterday(
-                $this->paddyPriceBaseQuery($stateId, $mandiId, null)
-            )->exists();
+            $hasRows = $this->paddyPriceBaseQuery($stateId, $mandiId, null)->exists();
         }
 
         return [$cropYear, $hasRows];
     }
 
     /**
-     * Among today+yesterday rows, keep one row per group key preferring today over yesterday
-     * (latest id wins within the chosen day).
+     * Keep one row per group key: latest price date (IST), then highest id.
+     * No today/yesterday limit — older admin entries still surface.
      *
      * @param  \Illuminate\Support\Collection<int, \App\PaddyPrice>  $rows
      * @return \Illuminate\Support\Collection<int, \App\PaddyPrice>
      */
-    private function preferTodayElseYesterdayPerKey($rows, string $groupKey)
+    private function preferLatestPerKey($rows, string $groupKey)
     {
-        [$today, $yesterday] = $this->paddyTodayYesterdayDates();
-
         return $rows
             ->groupBy(fn ($row) => (string) $row->{$groupKey})
-            ->map(function ($group) use ($today, $yesterday) {
-                $byDay = $group->groupBy(function ($row) {
-                    if (! $row->created_at) {
-                        return '';
-                    }
+            ->map(function ($group) {
+                return $group->sortByDesc(function ($row) {
+                    $ts = $row->created_at
+                        ? Carbon::parse($row->created_at)->timezone('Asia/Kolkata')->timestamp
+                        : 0;
 
-                    return Carbon::parse($row->created_at)
-                        ->timezone('Asia/Kolkata')
-                        ->format('Y-m-d');
-                });
-
-                $dayRows = $byDay->get($today) ?? $byDay->get($yesterday);
-                if (! $dayRows || $dayRows->isEmpty()) {
-                    return null;
-                }
-
-                return $dayRows->sortByDesc('id')->first();
+                    return ($ts * 1_000_000_000) + (int) $row->id;
+                })->first();
             })
             ->filter()
             ->values();
     }
 
     /**
-     * Flag each row: is_updated=true when price date (IST) is today, false when yesterday fallback.
+     * Flag each row: is_updated=true when price date (IST) is today, else false (older fallback).
      *
      * @param  \Illuminate\Support\Collection<int, \App\PaddyPrice>  $rows
      * @return \Illuminate\Support\Collection<int, \App\PaddyPrice>
      */
     private function flagPaddyRowsIsUpdated($rows)
     {
-        [$today] = $this->paddyTodayYesterdayDates();
+        $today = $this->paddyTodayDate();
 
         return $rows->map(function ($row) use ($today) {
             $day = $row->created_at
@@ -134,23 +98,26 @@ class PaddyApiController extends Controller
     }
 
     /**
-     * Primary snapshot date for meta: today if any today rows in the window collection, else yesterday.
+     * Primary snapshot date for meta: latest IST price date among rows.
      *
      * @param  \Illuminate\Support\Collection<int, \App\PaddyPrice>  $rows
      */
     private function snapshotDateFromWindowRows($rows): ?string
     {
-        [$today, $yesterday] = $this->paddyTodayYesterdayDates();
         if ($rows->isEmpty()) {
             return null;
         }
 
-        $hasToday = $rows->contains(function ($row) use ($today) {
-            return $row->created_at
-                && Carbon::parse($row->created_at)->timezone('Asia/Kolkata')->format('Y-m-d') === $today;
-        });
+        $latest = $rows
+            ->filter(fn ($row) => (bool) $row->created_at)
+            ->sortByDesc(function ($row) {
+                return Carbon::parse($row->created_at)->timezone('Asia/Kolkata')->timestamp;
+            })
+            ->first();
 
-        return $hasToday ? $today : $yesterday;
+        return $latest
+            ? Carbon::parse($latest->created_at)->timezone('Asia/Kolkata')->format('Y-m-d')
+            : null;
     }
 
     /**
@@ -252,8 +219,8 @@ class PaddyApiController extends Controller
     /**
      * List active paddy states.
      *
-     * Visibility: states that have at least one price on IST calendar today
-     * OR yesterday (per-crop style window). Crops older than yesterday are skipped.
+     * Visibility: states that have at least one price for the crop year
+     * (latest available — not limited to today/yesterday).
      *
      * Optional: ?cropYear=2025 | ?crop_year=2025
      */
@@ -265,19 +232,10 @@ class PaddyApiController extends Controller
             $this->requestCropYear($request)
         );
 
-        $windowRows = collect();
-        if ($hasRows) {
-            $windowRows = $this->scopePaddyTodayOrYesterday(
-                $this->paddyPriceBaseQuery(null, null, $cropYear)
-            )->get(['id', 'state', 'created_at', 'updated_at']);
-        }
-
-        $selectedStatesIds = $windowRows
-            ->pluck('state')
-            ->filter()
-            ->unique()
-            ->values()
-            ->all();
+        $base = $this->paddyPriceBaseQuery(null, null, $cropYear);
+        $selectedStatesIds = $hasRows
+            ? $base->clone()->distinct()->pluck('state')->filter()->unique()->values()->all()
+            : [];
 
         $paddyState = $selectedStatesIds === []
             ? collect()
@@ -289,17 +247,23 @@ class PaddyApiController extends Controller
                 ->orderBy('id')
                 ->get();
 
+        $lastSnapshot = $hasRows
+            ? optional($base->clone()->orderByDesc('created_at')->orderByDesc('id')->first())->created_at
+            : null;
+
         return response()->json([
             'status' => true,
             'message' => 'Paddy state successfully',
-            'lastSnapshotDate' => $this->snapshotDateFromWindowRows($windowRows),
+            'lastSnapshotDate' => $lastSnapshot
+                ? Carbon::parse($lastSnapshot)->timezone('Asia/Kolkata')->format('Y-m-d')
+                : null,
             'crop_year' => $cropYear,
             'data' => $paddyState,
         ]);
     }
 
     /**
-     * Visibility: mandis in this state with at least one price on IST today OR yesterday.
+     * Visibility: mandis in this state with at least one price (any date) for the crop year.
      */
     public function listPaddyMandi(Request $request, $stateId)
     {
@@ -309,19 +273,10 @@ class PaddyApiController extends Controller
             $this->requestCropYear($request)
         );
 
-        $windowRows = collect();
-        if ($hasRows) {
-            $windowRows = $this->scopePaddyTodayOrYesterday(
-                $this->paddyPriceBaseQuery($stateId, null, $cropYear)
-            )->get(['id', 'mandi', 'created_at', 'updated_at']);
-        }
-
-        $selectedMandiIds = $windowRows
-            ->pluck('mandi')
-            ->filter()
-            ->unique()
-            ->values()
-            ->all();
+        $base = $this->paddyPriceBaseQuery($stateId, null, $cropYear);
+        $selectedMandiIds = $hasRows
+            ? $base->clone()->distinct()->pluck('mandi')->filter()->unique()->values()->all()
+            : [];
 
         $paddyMandi = $selectedMandiIds === []
             ? collect()
@@ -334,10 +289,16 @@ class PaddyApiController extends Controller
                 ->orderBy('id')
                 ->get();
 
+        $lastSnapshot = $hasRows
+            ? optional($base->clone()->orderByDesc('created_at')->orderByDesc('id')->first())->created_at
+            : null;
+
         return response()->json([
             'status' => true,
             'message' => 'Paddy mandi successfully',
-            'lastSnapshotDate' => $this->snapshotDateFromWindowRows($windowRows),
+            'lastSnapshotDate' => $lastSnapshot
+                ? Carbon::parse($lastSnapshot)->timezone('Asia/Kolkata')->format('Y-m-d')
+                : null,
             'crop_year' => $cropYear,
             'data' => $paddyMandi,
         ]);
@@ -351,19 +312,17 @@ class PaddyApiController extends Controller
             $this->requestCropYear($request)
         );
 
-        // Per quality: prefer today's price, else yesterday; skip if neither.
-        // Each row keeps its own created_at (price date) for the client.
+        // Per quality: latest available price date (no today/yesterday limit).
         $paddyPrices = collect();
         if ($hasRows) {
-            $windowRows = $this->scopePaddyTodayOrYesterday(
-                $this->paddyPriceBaseQuery($state_id, $mandi_id, $cropYear)
-            )
+            $windowRows = $this->paddyPriceBaseQuery($state_id, $mandi_id, $cropYear)
                 ->with(['getMandi_rel:id,mandi', 'getState_rel:id,state', 'quality_rel:id,type,quality'])
+                ->orderByDesc('created_at')
                 ->orderByDesc('id')
                 ->get();
 
             $paddyPrices = $this->flagPaddyRowsIsUpdated(
-                $this->preferTodayElseYesterdayPerKey($windowRows, 'quality_id')
+                $this->preferLatestPerKey($windowRows, 'quality_id')
             );
         }
 
@@ -395,19 +354,18 @@ class PaddyApiController extends Controller
             $this->requestCropYear($request)
         );
 
-        // Per mandi for this crop: prefer today, else yesterday; skip if neither.
+        // Per mandi for this crop: latest available price date (no today/yesterday limit).
         $paddyPrices = collect();
         if ($hasRows) {
-            $windowRows = $this->scopePaddyTodayOrYesterday(
-                $this->paddyPriceBaseQuery($stateId, $mandiId, $cropYear)
-                    ->where('quality_id', $paddyId)
-            )
+            $windowRows = $this->paddyPriceBaseQuery($stateId, $mandiId, $cropYear)
+                ->where('quality_id', $paddyId)
                 ->with(['getMandi_rel:id,mandi', 'getState_rel:id,state', 'quality_rel:id,type,quality'])
+                ->orderByDesc('created_at')
                 ->orderByDesc('id')
                 ->get();
 
             $paddyPrices = $this->flagPaddyRowsIsUpdated(
-                $this->preferTodayElseYesterdayPerKey($windowRows, 'mandi')
+                $this->preferLatestPerKey($windowRows, 'mandi')
             );
         }
 
@@ -442,12 +400,11 @@ class PaddyApiController extends Controller
         $windowRows = collect();
 
         if ($hasRows) {
-            $windowRows = $this->scopePaddyTodayOrYesterday(
-                $this->paddyPriceBaseQuery($stateId, $mandiId, $cropYear)
-            )->get(['id', 'quality_id', 'created_at', 'updated_at']);
+            $windowRows = $this->paddyPriceBaseQuery($stateId, $mandiId, $cropYear)
+                ->get(['id', 'quality_id', 'created_at', 'updated_at']);
 
-            // Prefer today else yesterday per quality so a crop only listed once.
-            $preferred = $this->preferTodayElseYesterdayPerKey($windowRows, 'quality_id');
+            // Latest available price per quality (any date).
+            $preferred = $this->preferLatestPerKey($windowRows, 'quality_id');
             $paddyQualityArrayIds = $preferred
                 ->pluck('quality_id')
                 ->filter()
