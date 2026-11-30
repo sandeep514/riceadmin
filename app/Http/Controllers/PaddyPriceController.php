@@ -527,11 +527,11 @@ class PaddyPriceController extends Controller
 
         $opening = $row && PaddyPricesOpeningClosing::isFilled($row->opening) ? $row->opening : null;
         $closing = $row && PaddyPricesOpeningClosing::isFilled($row->closing) ? $row->closing : null;
-        $openingDate = $opening && $row->opening_date
-            ? $row->opening_date->format('Y-m-d')
+        $openingDate = $opening
+            ? PaddyPricesOpeningClosing::formatIst($row->opening_date)
             : null;
-        $closingDate = $closing && $row->closing_date
-            ? $row->closing_date->format('Y-m-d')
+        $closingDate = $closing
+            ? PaddyPricesOpeningClosing::formatIst($row->closing_date)
             : null;
 
         return response()->json([

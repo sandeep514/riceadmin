@@ -7,6 +7,8 @@ use Illuminate\Database\Eloquent\Model;
 
 class PaddyPricesOpeningClosing extends Model
 {
+    public const TIMEZONE = 'Asia/Kolkata';
+
     protected $table = 'paddy_price_closing';
 
     protected $fillable = [
@@ -22,8 +24,8 @@ class PaddyPricesOpeningClosing extends Model
     ];
 
     protected $casts = [
-        'opening_date' => 'date',
-        'closing_date' => 'date',
+        'opening_date' => 'datetime',
+        'closing_date' => 'datetime',
     ];
 
     public static function isFilled(?string $value): bool
@@ -48,23 +50,32 @@ class PaddyPricesOpeningClosing extends Model
         return $row !== null && static::isFilled($row->closing);
     }
 
-    protected static function normalizeEntryDate($entryDate): ?string
+    /**
+     * Format stored datetime as IST wall-clock for admin display/API.
+     */
+    public static function formatIst(?\DateTimeInterface $value): ?string
     {
-        if ($entryDate === null || $entryDate === '') {
+        if ($value === null) {
             return null;
         }
 
-        if ($entryDate instanceof \DateTimeInterface) {
-            return Carbon::instance($entryDate)->format('Y-m-d');
-        }
+        return Carbon::instance($value)
+            ->timezone(self::TIMEZONE)
+            ->format('Y-m-d H:i:s').' IST';
+    }
 
-        return Carbon::parse((string) $entryDate)->format('Y-m-d');
+    /**
+     * Current IST timestamp string for MySQL DATETIME (no UTC shift).
+     */
+    public static function nowIst(): string
+    {
+        return Carbon::now(self::TIMEZONE)->format('Y-m-d H:i:s');
     }
 
     /**
      * Upsert opening/closing for state+mandi+crop_year+quality.
-     * Empty values do not clear existing ones. Dates stamp when a value is first set
-     * (or when the value changes), using the admin price date.
+     * Empty values do not clear existing ones. Datetimes stamp in IST when a
+     * value is first set (or when the value changes).
      */
     public static function upsertForKey(
         int $state,
@@ -82,7 +93,9 @@ class PaddyPricesOpeningClosing extends Model
             return;
         }
 
-        $date = static::normalizeEntryDate($entryDate);
+        // Stamp with actual save time in IST (includes clock time).
+        $stamp = static::nowIst();
+
         $row = static::findForKey($state, $mandi, $cropYear, $qualityId) ?? new static([
             'state' => $state,
             'mandi' => $mandi,
@@ -95,9 +108,7 @@ class PaddyPricesOpeningClosing extends Model
             $existingOpening = static::isFilled($row->opening) ? trim((string) $row->opening) : '';
             if ($existingOpening === '' || $existingOpening !== $opening) {
                 $row->opening = $opening;
-                if ($date !== null) {
-                    $row->opening_date = $date;
-                }
+                $row->opening_date = $stamp;
             }
         }
 
@@ -105,9 +116,7 @@ class PaddyPricesOpeningClosing extends Model
             $existingClosing = static::isFilled($row->closing) ? trim((string) $row->closing) : '';
             if ($existingClosing === '' || $existingClosing !== $closing) {
                 $row->closing = $closing;
-                if ($date !== null) {
-                    $row->closing_date = $date;
-                }
+                $row->closing_date = $stamp;
             }
         }
 

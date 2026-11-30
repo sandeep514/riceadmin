@@ -37,8 +37,8 @@
 
         function clearLookupUi() {
             setClosedState(false, null);
-            setDateHint($('#paddy-opening-date'), 'Opening date', null);
-            setDateHint($('#paddy-closing-date'), 'Closing date', null);
+            setDateHint($('#paddy-opening-date'), 'Opening', null);
+            setDateHint($('#paddy-closing-date'), 'Closing', null);
         }
 
         function fetchOpeningClosing() {
@@ -80,8 +80,8 @@
                     $closing.val(resp.closing);
                 }
 
-                setDateHint($('#paddy-opening-date'), 'Opening date', resp.opening_date || null);
-                setDateHint($('#paddy-closing-date'), 'Closing date', resp.closing_date || null);
+                setDateHint($('#paddy-opening-date'), 'Opening', resp.opening_date || null);
+                setDateHint($('#paddy-closing-date'), 'Closing', resp.closing_date || null);
                 setClosedState(!!resp.closed, resp.closing || null);
             }).fail(function () {
                 clearLookupUi();

@@ -15,10 +15,10 @@ class AddOpeningClosingDatesToPaddyPriceClosing extends Migration
 
         Schema::table('paddy_price_closing', function (Blueprint $table) {
             if (! Schema::hasColumn('paddy_price_closing', 'opening_date')) {
-                $table->date('opening_date')->nullable()->after('opening');
+                $table->dateTime('opening_date')->nullable()->after('opening');
             }
             if (! Schema::hasColumn('paddy_price_closing', 'closing_date')) {
-                $table->date('closing_date')->nullable()->after('closing');
+                $table->dateTime('closing_date')->nullable()->after('closing');
             }
         });
 
@@ -42,7 +42,7 @@ class AddOpeningClosingDatesToPaddyPriceClosing extends Migration
                     ->whereNotNull('opening')
                     ->where('opening', '!=', '')
                     ->orderBy('id')
-                    ->value(DB::raw('DATE(created_at)'));
+                    ->value('updated_at');
             }
 
             $closingDate = null;
@@ -52,7 +52,7 @@ class AddOpeningClosingDatesToPaddyPriceClosing extends Migration
                     ->whereNotNull('closing')
                     ->where('closing', '!=', '')
                     ->orderByDesc('id')
-                    ->value(DB::raw('DATE(created_at)'));
+                    ->value('updated_at');
             }
 
             if ($openingDate === null && $closingDate === null) {
