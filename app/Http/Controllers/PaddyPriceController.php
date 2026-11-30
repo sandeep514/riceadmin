@@ -463,7 +463,8 @@ class PaddyPriceController extends Controller
             $cropYear,
             $qualityId,
             $request->opening,
-            $request->closing
+            $request->closing,
+            $entryDate
         );
 
         // Sibling rows for the same price date + scope are intentionally left
@@ -509,7 +510,9 @@ class PaddyPriceController extends Controller
             return response()->json([
                 'status' => false,
                 'opening' => null,
+                'opening_date' => null,
                 'closing' => null,
+                'closing_date' => null,
                 'closed' => false,
                 'errors' => $validator->errors(),
             ], 422);
@@ -524,11 +527,19 @@ class PaddyPriceController extends Controller
 
         $opening = $row && PaddyPricesOpeningClosing::isFilled($row->opening) ? $row->opening : null;
         $closing = $row && PaddyPricesOpeningClosing::isFilled($row->closing) ? $row->closing : null;
+        $openingDate = $opening && $row->opening_date
+            ? $row->opening_date->format('Y-m-d')
+            : null;
+        $closingDate = $closing && $row->closing_date
+            ? $row->closing_date->format('Y-m-d')
+            : null;
 
         return response()->json([
             'status' => true,
             'opening' => $opening,
+            'opening_date' => $openingDate,
             'closing' => $closing,
+            'closing_date' => $closingDate,
             'closed' => $closing !== null,
         ]);
     }
@@ -641,7 +652,8 @@ class PaddyPriceController extends Controller
             $cropYear,
             $qualityId,
             $request->opening,
-            $request->closing
+            $request->closing,
+            $entryDate
         );
 
         Session::flash('success', 'Success|Paddy price updated successfully.');

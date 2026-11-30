@@ -1,10 +1,18 @@
-{{-- Expects #paddy-state, #paddy-mandi, #paddy-crop-year, #paddy-quality, #paddy-opening, #paddy-closing, #paddy-price-submit, #paddy-closed-notice --}}
+{{-- Expects #paddy-state, #paddy-mandi, #paddy-crop-year, #paddy-quality, #paddy-opening, #paddy-closing, #paddy-opening-date, #paddy-closing-date, #paddy-price-submit, #paddy-closed-notice --}}
 <script>
     (function ($) {
         var lookupUrl = @json(route('paddy.price.opening.closing'));
         var preserveOpening = @json($preserveOpening ?? false);
         var preserveClosing = @json($preserveClosing ?? false);
         var lookupTimer = null;
+
+        function setDateHint($el, label, dateValue) {
+            if (dateValue) {
+                $el.removeClass('hide').text(label + ': ' + dateValue);
+            } else {
+                $el.addClass('hide').text('');
+            }
+        }
 
         function setClosedState(closed, closingValue) {
             var $submit = $('#paddy-price-submit');
@@ -27,6 +35,12 @@
             }
         }
 
+        function clearLookupUi() {
+            setClosedState(false, null);
+            setDateHint($('#paddy-opening-date'), 'Opening date', null);
+            setDateHint($('#paddy-closing-date'), 'Closing date', null);
+        }
+
         function fetchOpeningClosing() {
             var state = $('#paddy-state').val();
             var mandi = $('#paddy-mandi').val();
@@ -34,7 +48,7 @@
             var qualityId = $('#paddy-quality').val();
 
             if (!state || !mandi || !cropYear || !qualityId) {
-                setClosedState(false, null);
+                clearLookupUi();
                 return;
             }
 
@@ -45,7 +59,7 @@
                 quality_id: qualityId
             }).done(function (resp) {
                 if (!resp || !resp.status) {
-                    setClosedState(false, null);
+                    clearLookupUi();
                     return;
                 }
 
@@ -57,7 +71,6 @@
                         $opening.val(resp.opening);
                     }
                 } else if (!preserveOpening) {
-                    // Keep typed value only when returning from validation with old input.
                     if (!$opening.data('user-touched')) {
                         $opening.val('');
                     }
@@ -65,13 +78,13 @@
 
                 if (resp.closed && resp.closing) {
                     $closing.val(resp.closing);
-                } else if (!preserveClosing && !$closing.data('user-touched')) {
-                    // Do not wipe a value the admin just typed unless keys changed after touch.
                 }
 
+                setDateHint($('#paddy-opening-date'), 'Opening date', resp.opening_date || null);
+                setDateHint($('#paddy-closing-date'), 'Closing date', resp.closing_date || null);
                 setClosedState(!!resp.closed, resp.closing || null);
             }).fail(function () {
-                setClosedState(false, null);
+                clearLookupUi();
             });
         }
 

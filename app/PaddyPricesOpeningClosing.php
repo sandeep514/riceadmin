@@ -2,8 +2,8 @@
 
 namespace App;
 
+use Carbon\Carbon;
 use Illuminate\Database\Eloquent\Model;
-use Illuminate\Support\Facades\DB;
 
 class PaddyPricesOpeningClosing extends Model
 {
@@ -15,8 +15,15 @@ class PaddyPricesOpeningClosing extends Model
         'crop_year',
         'quality_id',
         'opening',
+        'opening_date',
         'closing',
+        'closing_date',
         'status',
+    ];
+
+    protected $casts = [
+        'opening_date' => 'date',
+        'closing_date' => 'date',
     ];
 
     public static function isFilled(?string $value): bool
@@ -41,9 +48,23 @@ class PaddyPricesOpeningClosing extends Model
         return $row !== null && static::isFilled($row->closing);
     }
 
+    protected static function normalizeEntryDate($entryDate): ?string
+    {
+        if ($entryDate === null || $entryDate === '') {
+            return null;
+        }
+
+        if ($entryDate instanceof \DateTimeInterface) {
+            return Carbon::instance($entryDate)->format('Y-m-d');
+        }
+
+        return Carbon::parse((string) $entryDate)->format('Y-m-d');
+    }
+
     /**
      * Upsert opening/closing for state+mandi+crop_year+quality.
-     * Empty closing in the payload does not clear an existing closing.
+     * Empty values do not clear existing ones. Dates stamp when a value is first set
+     * (or when the value changes), using the admin price date.
      */
     public static function upsertForKey(
         int $state,
@@ -51,7 +72,8 @@ class PaddyPricesOpeningClosing extends Model
         int $cropYear,
         int $qualityId,
         ?string $opening,
-        ?string $closing
+        ?string $closing,
+        $entryDate = null
     ): void {
         $opening = static::isFilled($opening) ? trim((string) $opening) : '';
         $closing = static::isFilled($closing) ? trim((string) $closing) : '';
@@ -60,36 +82,36 @@ class PaddyPricesOpeningClosing extends Model
             return;
         }
 
-        static::upsert(
-            [
-                [
-                    'state' => $state,
-                    'mandi' => $mandi,
-                    'crop_year' => $cropYear,
-                    'quality_id' => $qualityId,
-                    'opening' => $opening !== '' ? $opening : null,
-                    'closing' => $closing !== '' ? $closing : null,
-                    'status' => 1,
-                    'created_at' => now(),
-                    'updated_at' => now(),
-                ],
-            ],
-            ['state', 'mandi', 'crop_year', 'quality_id'],
-            [
-                'opening' => DB::raw("
-                    COALESCE(
-                        NULLIF(VALUES(opening), ''),
-                        opening
-                    )
-                "),
-                'closing' => DB::raw("
-                    COALESCE(
-                        NULLIF(VALUES(closing), ''),
-                        closing
-                    )
-                "),
-                'updated_at' => now(),
-            ]
-        );
+        $date = static::normalizeEntryDate($entryDate);
+        $row = static::findForKey($state, $mandi, $cropYear, $qualityId) ?? new static([
+            'state' => $state,
+            'mandi' => $mandi,
+            'crop_year' => $cropYear,
+            'quality_id' => $qualityId,
+            'status' => 1,
+        ]);
+
+        if ($opening !== '') {
+            $existingOpening = static::isFilled($row->opening) ? trim((string) $row->opening) : '';
+            if ($existingOpening === '' || $existingOpening !== $opening) {
+                $row->opening = $opening;
+                if ($date !== null) {
+                    $row->opening_date = $date;
+                }
+            }
+        }
+
+        if ($closing !== '') {
+            $existingClosing = static::isFilled($row->closing) ? trim((string) $row->closing) : '';
+            if ($existingClosing === '' || $existingClosing !== $closing) {
+                $row->closing = $closing;
+                if ($date !== null) {
+                    $row->closing_date = $date;
+                }
+            }
+        }
+
+        $row->status = 1;
+        $row->save();
     }
 }

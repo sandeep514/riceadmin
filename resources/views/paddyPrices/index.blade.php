@@ -130,10 +130,12 @@
                                 <div class="form-group col-md-3">
                                     <label>Opening</label>
                                     <input type="text" class="form-control" name="opening" id="paddy-opening" value="{{ old('opening') }}" placeholder="Opening">
+                                    <small id="paddy-opening-date" class="text-muted hide" style="display:block;margin-top:4px;"></small>
                                 </div>
                                 <div class="form-group col-md-3">
                                     <label>Closing</label>
                                     <input type="text" class="form-control" name="closing" id="paddy-closing" value="{{ old('closing') }}" placeholder="Closing">
+                                    <small id="paddy-closing-date" class="text-muted hide" style="display:block;margin-top:4px;"></small>
                                     @error('closing')
                                         <span class="text-danger">{{ $message }}</span>
                                     @enderror
