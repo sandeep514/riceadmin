@@ -78,7 +78,7 @@
                                 </div>
                                 <div class="form-group col-md-3">
                                     <label>Crop Year</label>
-                                    <select class="form-control" name="crop_year" required>
+                                    <select class="form-control" name="crop_year" id="paddy-crop-year" required>
                                         @for($year = (int) date('Y'); $year >= (int) date('Y') - 5; $year--)
                                             <option value="{{ $year }}" {{ (int) old('crop_year', date('Y')) === $year ? 'selected' : '' }}>
                                                 {{ $year }}
@@ -95,7 +95,7 @@
                             <div>
                                 <div class="form-group col-md-3">
                                     <label>Quality</label>
-                                    <select class="form-control" name="quality_id" required>
+                                    <select class="form-control" name="quality_id" id="paddy-quality" required>
                                         <option value="">-- Select Quality --</option>
                                         @foreach($quality as $v)
                                             <option value="{{ $v->id }}" {{ (int) old('quality_id') === (int) $v->id ? 'selected' : '' }}>
@@ -129,11 +129,14 @@
                             <div>
                                 <div class="form-group col-md-3">
                                     <label>Opening</label>
-                                    <input type="text" class="form-control" name="opening" value="{{ old('opening') }}" placeholder="Opening">
+                                    <input type="text" class="form-control" name="opening" id="paddy-opening" value="{{ old('opening') }}" placeholder="Opening">
                                 </div>
                                 <div class="form-group col-md-3">
                                     <label>Closing</label>
-                                    <input type="text" class="form-control" name="closing" value="{{ old('closing') }}" placeholder="Closing">
+                                    <input type="text" class="form-control" name="closing" id="paddy-closing" value="{{ old('closing') }}" placeholder="Closing">
+                                    @error('closing')
+                                        <span class="text-danger">{{ $message }}</span>
+                                    @enderror
                                 </div>
                                 <div class="form-group col-md-3">
                                     <label>Moisture</label>
@@ -153,11 +156,14 @@
                                 </div>
                             </div>
                         </div>
+                        <div class="col-md-12">
+                            <div id="paddy-closed-notice" class="alert alert-warning hide" style="margin-top: 8px;"></div>
+                        </div>
                         <div style="float: right; display: flex; gap: 8px; align-items: center;">
                             <button type="button" class="btn btn-info btn-sm" id="btn-search-today-records">
                                 <i class="fa fa-search"></i> Search today records
                             </button>
-                            <input type="submit" name="submit" value="Submit" class="btn btn-primary btn-sm">
+                            <input type="submit" name="submit" id="paddy-price-submit" value="Submit" class="btn btn-primary btn-sm">
                         </div>
                     </div>
                 </form>
@@ -600,4 +606,8 @@
         });
     });
 </script>
+@include('paddyPrices._opening_closing_scripts', [
+    'preserveOpening' => filled(old('opening')),
+    'preserveClosing' => filled(old('closing')),
+])
 @endsection

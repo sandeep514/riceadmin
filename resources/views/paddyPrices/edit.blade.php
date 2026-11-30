@@ -86,7 +86,7 @@
                                             $cropYearStart = (int) date('Y');
                                             $cropYearEnd = min((int) date('Y') - 5, $selectedCropYear ?: (int) date('Y'));
                                         @endphp
-                                        <select class="form-control" name="crop_year" required>
+                                        <select class="form-control" name="crop_year" id="paddy-crop-year" required>
                                             @for($year = $cropYearStart; $year >= $cropYearEnd; $year--)
                                                 <option value="{{ $year }}" {{ $selectedCropYear === $year ? 'selected' : '' }}>
                                                     {{ $year }}
@@ -102,7 +102,7 @@
                                 <div class="row">
                                     <div class="form-group col-md-3">
                                         <label>Quality</label>
-                                        <select class="form-control" name="quality_id" required>
+                                        <select class="form-control" name="quality_id" id="paddy-quality" required>
                                             <option value="">-- Select Quality --</option>
                                             @foreach($quality as $v)
                                                 <option value="{{ $v->id }}" {{ (int) old('quality_id', $paddyPrice->quality_id) === (int) $v->id ? 'selected' : '' }}>
@@ -147,14 +147,14 @@
                                 <div class="row">
                                     <div class="form-group col-md-3">
                                         <label>Opening</label>
-                                        <input type="text" class="form-control" name="opening" value="{{ old('opening', $paddyPrice->opening) }}" placeholder="Opening">
+                                        <input type="text" class="form-control" name="opening" id="paddy-opening" value="{{ old('opening', $paddyPrice->opening) }}" placeholder="Opening">
                                         @error('opening')
                                             <span class="text-danger">{{ $message }}</span>
                                         @enderror
                                     </div>
                                     <div class="form-group col-md-3">
                                         <label>Closing</label>
-                                        <input type="text" class="form-control" name="closing" value="{{ old('closing', $paddyPrice->closing) }}" placeholder="Closing">
+                                        <input type="text" class="form-control" name="closing" id="paddy-closing" value="{{ old('closing', $paddyPrice->closing) }}" placeholder="Closing">
                                         @error('closing')
                                             <span class="text-danger">{{ $message }}</span>
                                         @enderror
@@ -198,8 +198,11 @@
                                 </div>
                             </div>
 
+                            <div class="box-body" style="padding-top: 0;">
+                                <div id="paddy-closed-notice" class="alert alert-warning hide"></div>
+                            </div>
                             <div class="box-footer">
-                                <button type="submit" class="btn btn-primary">Update</button>
+                                <button type="submit" id="paddy-price-submit" class="btn btn-primary">Update</button>
                                 <a
                                     href="{{ route('list.paddy.price', array_filter(['from' => $from ?? null, 'to' => $to ?? null])) }}"
                                     class="btn btn-default"
@@ -253,4 +256,8 @@
         loadMandis($state.val(), oldMandi);
     });
 </script>
+@include('paddyPrices._opening_closing_scripts', [
+    'preserveOpening' => true,
+    'preserveClosing' => true,
+])
 @endsection

@@ -6,6 +6,7 @@ use App\PaddyStateModel;
 use App\PaddyMandiModel;
 use App\PaddyPrice;
 use App\PaddyPriceDefault;
+use App\PaddyPricesOpeningClosing;
 use App\PaddyQuality;
 use App\PaddyTradeCurrentStatus;
 use App\Export\PaddyPriceExport;
@@ -408,6 +409,19 @@ class PaddyPriceController extends Controller
             return redirect()->back()->withErrors($validator)->withInput();
         }
         $mandiData = PaddyMandiModel::findOrFail($request->mandi);
+        $stateId = (int) $mandiData->state_id;
+        $mandiId = (int) $request->mandi;
+        $qualityId = (int) $request->quality_id;
+        $cropYear = (int) $request->crop_year;
+
+        if (PaddyPricesOpeningClosing::isClosed($stateId, $mandiId, $cropYear, $qualityId)) {
+            return redirect()->back()
+                ->withErrors([
+                    'closing' => 'Closing already set for this state / mandi / crop year / quality. New entries are blocked.',
+                ])
+                ->withInput();
+        }
+
         $entryDate = Carbon::createFromFormat(
             'Y-m-d',
             $request->date,
@@ -423,10 +437,10 @@ class PaddyPriceController extends Controller
         // row, not an update of the 2026-10-12 row. Check the row id to confirm.
         // hand_cutting_price / machine_cutting_price store MAX values.
         $paddyPrice = new PaddyPrice([
-            'mandi' => (int) $request->mandi,
-            'state' => (int) $mandiData->state_id,
-            'quality_id' => (int) $request->quality_id,
-            'crop_year' => (int) $request->crop_year,
+            'mandi' => $mandiId,
+            'state' => $stateId,
+            'quality_id' => $qualityId,
+            'crop_year' => $cropYear,
             'opening' => $request->opening ?? '',
             'closing' => $request->closing ?? '',
             'min_hand_cutting_price' => $request->minHandCutting ?? '----',
@@ -442,6 +456,15 @@ class PaddyPriceController extends Controller
         $paddyPrice->updated_at = now();
         $paddyPrice->save();
         $paddyPrice->refresh();
+
+        PaddyPricesOpeningClosing::upsertForKey(
+            $stateId,
+            $mandiId,
+            $cropYear,
+            $qualityId,
+            $request->opening,
+            $request->closing
+        );
 
         // Sibling rows for the same price date + scope are intentionally left
         // untouched — the new submission is always its own row (new id).
@@ -462,6 +485,52 @@ class PaddyPriceController extends Controller
         }
 
         return redirect()->route('list.paddy.price')->with('success', $message);
+    }
+
+    /**
+     * Lookup opening/closing for state + mandi + crop year + quality.
+     */
+    public function openingClosingLookup(Request $request)
+    {
+        $validator = Validator::make($request->all(), [
+            'state' => 'required|integer|exists:paddyStates,id',
+            'mandi' => [
+                'required',
+                'integer',
+                Rule::exists('paddyMandi', 'id')->where(function ($query) use ($request) {
+                    $query->where('state_id', $request->state)->where('status', 1);
+                }),
+            ],
+            'crop_year' => 'required|integer|digits:4|min:1900|max:'.now()->year,
+            'quality_id' => 'required|integer|exists:paddy_qualities,id',
+        ]);
+
+        if ($validator->fails()) {
+            return response()->json([
+                'status' => false,
+                'opening' => null,
+                'closing' => null,
+                'closed' => false,
+                'errors' => $validator->errors(),
+            ], 422);
+        }
+
+        $row = PaddyPricesOpeningClosing::findForKey(
+            (int) $request->state,
+            (int) $request->mandi,
+            (int) $request->crop_year,
+            (int) $request->quality_id
+        );
+
+        $opening = $row && PaddyPricesOpeningClosing::isFilled($row->opening) ? $row->opening : null;
+        $closing = $row && PaddyPricesOpeningClosing::isFilled($row->closing) ? $row->closing : null;
+
+        return response()->json([
+            'status' => true,
+            'opening' => $opening,
+            'closing' => $closing,
+            'closed' => $closing !== null,
+        ]);
     }
 
     public function show($id)
@@ -529,16 +598,29 @@ class PaddyPriceController extends Controller
         }
 
         $mandiData = PaddyMandiModel::findOrFail($request->mandi);
+        $stateId = (int) $mandiData->state_id;
+        $mandiId = (int) $request->mandi;
+        $qualityId = (int) $request->quality_id;
+        $cropYear = (int) $request->crop_year;
+
+        if (PaddyPricesOpeningClosing::isClosed($stateId, $mandiId, $cropYear, $qualityId)) {
+            return redirect()->back()
+                ->withErrors([
+                    'closing' => 'Closing already set for this state / mandi / crop year / quality. Updates are blocked.',
+                ])
+                ->withInput();
+        }
+
         $entryDate = Carbon::createFromFormat(
             'Y-m-d',
             $request->date,
             config('app.timezone', 'Asia/Kolkata')
         )->startOfDay();
 
-        $paddyPrice->mandi = (int) $request->mandi;
-        $paddyPrice->state = (int) $mandiData->state_id;
-        $paddyPrice->quality_id = (int) $request->quality_id;
-        $paddyPrice->crop_year = (int) $request->crop_year;
+        $paddyPrice->mandi = $mandiId;
+        $paddyPrice->state = $stateId;
+        $paddyPrice->quality_id = $qualityId;
+        $paddyPrice->crop_year = $cropYear;
         $paddyPrice->opening = $request->opening ?? '';
         $paddyPrice->closing = $request->closing ?? '';
         $paddyPrice->min_hand_cutting_price = $request->min_hand_cutting_price ?? '----';
@@ -552,6 +634,15 @@ class PaddyPriceController extends Controller
         $paddyPrice->created_at = $entryDate;
         $paddyPrice->updated_at = now();
         $paddyPrice->save();
+
+        PaddyPricesOpeningClosing::upsertForKey(
+            $stateId,
+            $mandiId,
+            $cropYear,
+            $qualityId,
+            $request->opening,
+            $request->closing
+        );
 
         Session::flash('success', 'Success|Paddy price updated successfully.');
 

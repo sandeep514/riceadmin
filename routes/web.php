@@ -1114,6 +1114,7 @@ Route::group(['prefix'=>'administrator'], function(){
     // routes/web.php (add these routes)
     Route::get('paddy-prices', ['as' => 'list.paddy.price', 'uses' => 'PaddyPriceController@index']);
     Route::get('paddy-prices/search-records', ['as' => 'search.paddy.price.records', 'uses' => 'PaddyPriceController@searchRecords']);
+    Route::get('paddy-prices/opening-closing', ['as' => 'paddy.price.opening.closing', 'uses' => 'PaddyPriceController@openingClosingLookup']);
     Route::post('save/paddy-price-defaults', ['as' => 'save.paddy.price.defaults', 'uses' => 'PaddyPriceController@saveDefaults']);
     Route::get('create/paddy-prices', ['as' => 'create.paddy.price', 'uses' => 'PaddyPriceController@create']);
     Route::post('save/paddy-prices', ['as' => 'save.paddy.price', 'uses' => 'PaddyPriceController@store']);
