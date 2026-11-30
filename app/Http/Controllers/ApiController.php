@@ -2856,14 +2856,16 @@ class ApiController extends Controller
 
         // Cached wrapper: identical JSON, 5-min TTL. Busted on admin price save.
         $chartVersion = (int) Cache::get('web:prices:version', 1);
-        $chartCacheKey = 'api:priceByPeriod:v'.$chartVersion.':'.md5(json_encode([$state, $riceType, $rice, $timePeriod, $request->get('year')]));
+        $chartCacheKey = 'api:priceByPeriod:v2:'.$chartVersion.':'.md5(json_encode([$state, $riceType, $rice, $timePeriod, $request->get('year')]));
         if (Cache::has($chartCacheKey)) {
             return response()->json(Cache::get($chartCacheKey));
         }
 
         $rice = str_replace('_', ' ', $rice);
+        // live_prices.state is stored uppercase (e.g. PUNJAB-HARYANA).
+        $state = strtoupper(trim(str_replace('_', '-', $state)));
 
-        $todayDate = Carbon::now();
+        $todayDate = Carbon::now(LivePrice::TIMEZONE);
         $created_at = [];
         $min_price = [];
         $max_price = [];
@@ -2891,9 +2893,7 @@ class ApiController extends Controller
             ], 404);
         }
 
-        if( $request->has('year') ){
-            $year = $request->year;
-        }
+        $year = $request->has('year') ? $request->year : null;
 
         $type = $this->resolveRiceFormForProductType($riceType, (string) $productType->type);
 
@@ -2902,8 +2902,6 @@ class ApiController extends Controller
                 'errors' => ['riceType' => 'Rice form not found for this product type'],
             ], 404);
         }
-
-        $fromDate = $todayDate->format('y-m-d');
 
         $explodeTime = explode('_', $timePeriod);
         $lookbackDays = 30;
@@ -2923,60 +2921,22 @@ class ApiController extends Controller
             $lookbackDays = max($lookbackDays, 365);
         }
 
-        $formRelConstraint = function ($query) use ($productType) {
-            $query->where('type', $productType->type);
-        };
+        $periodEnd = $todayDate->copy()->format('Y-m-d');
+        // Crop-year charts: all rows for that crop year up to today.
+        // Otherwise: last N calendar days (min 365 when year is absent).
+        $periodStart = $request->has('year')
+            ? null
+            : $todayDate->copy()->subDays($lookbackDays)->format('Y-m-d');
 
-        if ($request->has('year')) {
-            // Crop-year charts: use all rows for that crop year up to today (do not restrict to last N calendar days).
-            $periodEnd = $todayDate->copy()->format('Y-m-d');
-
-            $prices = LivePrice::where('name', $riceName->id)->where('form', $type->id)->with([
-                'name_rel',
-                'form_rel' => $formRelConstraint,
-            ])->where(['state' => $state])
-                ->whereNotNull('max_price')
-                ->where('max_price', '!=', '')
-                ->where('max_price', '>', 0)
-                ->where(function ($q) use ($year) {
-                    $this->applyLivePriceCropYearMatch($q, $year);
-                })
-                ->createdOnOrBeforeDay($periodEnd)
-                ->get();
-        } else {
-             if( count($explodeTime) > 1 ){
-                $periodEnd = $todayDate->copy()->format('Y-m-d');
-                $periodStart = $todayDate->copy()->subDays($lookbackDays)->format('Y-m-d');
-                $prices = LivePrice::where('name', $riceName->id)->where('form', $type->id)->with([
-                    'name_rel',
-                    'form_rel' => $formRelConstraint,
-                ])->where(['state' => $state])
-                    ->whereNotNull('max_price')
-                    ->where('max_price', '!=', '')
-                    ->where('max_price', '>', 0)
-                    ->createdBetweenDays($periodStart, $periodEnd)
-                    ->get();
-
-            } else {
-                $periodEnd = $todayDate->copy()->format('Y-m-d');
-                $periodStart = $todayDate->copy()->subDays($lookbackDays)->format('Y-m-d');
-                $prices = LivePrice::where('name', $riceName->id)->where('form', $type->id)->with([
-                    'name_rel',
-                    'form_rel' => $formRelConstraint,
-                ])->where(['state' => $state])
-                    ->whereNotNull('max_price')
-                    ->where('max_price', '!=', '')
-                    ->where('max_price', '>', 0)
-                    ->createdBetweenDays($periodStart, $periodEnd)
-                    ->get();
-            }
-        }
-
-        // Multiple updates on the same day: keep only the last added row per IST calendar day.
-        // Exclude rows where price is null / empty / 0.
-        $pricesLastEntryPerDay = $this->collapseLivePricesToLatestPerDay($prices)->filter(function ($row) {
-            return $row->max_price !== null && $row->max_price !== '' && is_numeric($row->max_price) && (float) $row->max_price > 0;
-        })->values();
+        // One SQL MAX(id) per IST day — avoids loading every intra-day update into PHP.
+        $pricesLastEntryPerDay = $this->latestLivePricesPerDayForChart(
+            (int) $riceName->id,
+            (int) $type->id,
+            $state,
+            $periodStart,
+            $periodEnd,
+            $year
+        );
 
         // Earliest / latest IST dates in the series (season open = first chart point for these params).
         $seasonOpeningDate = null;
@@ -3177,7 +3137,7 @@ class ApiController extends Controller
     {
         // Cached: identical JSON, 5-min TTL. Busted on admin price save.
         $chartVersion = (int) Cache::get('web:prices:version', 1);
-        $chartCacheKey = 'api:priceChartRecords:v'.$chartVersion.':'.md5(json_encode([$encodedRiceType, $encodedRice]));
+        $chartCacheKey = 'api:priceChartRecords:v2:'.$chartVersion.':'.md5(json_encode([$encodedRiceType, $encodedRice]));
         if (Cache::has($chartCacheKey)) {
             return response()->json(Cache::get($chartCacheKey));
         }
@@ -3188,7 +3148,7 @@ class ApiController extends Controller
         $riceInput = $this->decodeEncodedRouteSegment((string) $encodedRice);
         $lookbackDays = 365;
 
-        $todayDate = Carbon::now();
+        $todayDate = Carbon::now(LivePrice::TIMEZONE);
         $created_at = [];
         $max_price = [];
         $lowValue = 0;
@@ -3219,22 +3179,16 @@ class ApiController extends Controller
             return response()->json(['errors' => ['riceType' => 'Rice form not found']], 404);
         }
 
-        $productTypeValue = (string) $productType->type;
         $periodEnd = $todayDate->copy()->format('Y-m-d');
         $periodStart = $todayDate->copy()->subDays($lookbackDays)->format('Y-m-d');
-        $prices = LivePrice::where('name', $riceName->id)
-            ->where('form', $riceForm->id)
-            ->with([
-                'name_rel',
-                'form_rel' => function ($query) use ($productTypeValue) {
-                    return $query->where('type', $productTypeValue)->get();
-                }
-            ])
-            ->where(['state' => $state])
-            ->createdBetweenDays($periodStart, $periodEnd)
-            ->get();
-
-        $pricesLastEntryPerDay = $this->collapseLivePricesToLatestPerDay($prices);
+        $pricesLastEntryPerDay = $this->latestLivePricesPerDayForChart(
+            (int) $riceName->id,
+            (int) $riceForm->id,
+            $state,
+            $periodStart,
+            $periodEnd,
+            null
+        );
 
         foreach ($pricesLastEntryPerDay as $v) {
             $created_at[] = strtotime($v->created_at->copy()->timezone('Asia/Kolkata')->format('y-m-d'));
@@ -3689,9 +3643,10 @@ class ApiController extends Controller
      */
     private function resolveWebRiceTypeStates(string $ricetype, $yearParam = null): array
     {
-        $cacheKey = 'web_rice_states:v4:' . $ricetype . ':' . (string) ($yearParam ?? 'latest');
+        $version = (int) Cache::get('web:prices:version', 1);
+        $cacheKey = 'web_rice_states:v5:'.$version.':'.$ricetype.':'.(string) ($yearParam ?? 'latest');
 
-        return Cache::remember($cacheKey, 60, function () use ($ricetype, $yearParam) {
+        return Cache::remember($cacheKey, 300, function () use ($ricetype, $yearParam) {
             return $this->computeWebRiceTypeStates($ricetype, $yearParam);
         });
     }
@@ -3699,6 +3654,8 @@ class ApiController extends Controller
     /**
      * Ordered unique states for web live-price state pickers (basmati / non-basmati).
      * Latest usable IST day (bound range) ∪ closing states for the crop year.
+     *
+     * Uses short indexed queries instead of a correlated full-table state_order scan.
      *
      * @return array<int, string>
      */
@@ -3713,133 +3670,166 @@ class ApiController extends Controller
             $cropYear = (string) $cropYear;
         }
 
+        $excludeNewCrop = ((string) $cropYear === '2023' || (int) $cropYear === 2023);
+
+        $nameIds = RiceName::query()
+            ->where('type', $ricetype)
+            ->pluck('id')
+            ->map(fn ($id) => (int) $id)
+            ->all();
+
+        $formQuery = RiceForm::query()
+            ->where('type', $ricetype)
+            ->where('status', 1);
+        if ($excludeNewCrop) {
+            $formQuery->whereRaw('LOWER(form_name) NOT LIKE ?', ['%new crop%']);
+        }
+        $formIds = $formQuery
+            ->pluck('id')
+            ->map(fn ($id) => (int) $id)
+            ->all();
+
+        if ($nameIds === [] || $formIds === []) {
+            return [];
+        }
+
         $asOfExclusive = LivePrice::istDateTime(
             Carbon::now(LivePrice::TIMEZONE)->addDay()->startOfDay()
         );
 
-        $lastAtRow = DB::selectOne(
-            "SELECT MAX(lp3.created_at) AS last_at
-             FROM live_prices lp3
-             INNER JOIN rice_forms rf3
-                 ON rf3.id = lp3.form AND rf3.type = ? AND rf3.status = 1
-             INNER JOIN rice_names rn3
-                 ON rn3.id = lp3.name AND rn3.type = ?
-             WHERE lp3.name != '0'
-               AND lp3.form != '0'
-               AND lp3.min_price IS NOT NULL
-               AND lp3.max_price IS NOT NULL
-               AND lp3.min_price > 0
-               AND lp3.max_price > 0
-               AND lp3.cropYear = ?
-               AND lp3.created_at < ?",
-            [$ricetype, $ricetype, $cropYear, $asOfExclusive]
-        );
+        // Lean max(created_at) for this crop year + type (no join to rice_*).
+        $lastAt = LivePrice::query()
+            ->where('cropYear', $cropYear)
+            ->whereIn('name', $nameIds)
+            ->whereIn('form', $formIds)
+            ->where('name', '!=', '0')
+            ->where('form', '!=', '0')
+            ->whereNotNull('min_price')
+            ->whereNotNull('max_price')
+            ->where('min_price', '>', 0)
+            ->where('max_price', '>', 0)
+            ->where('created_at', '<', $asOfExclusive)
+            ->max('created_at');
 
-        $lastAt = $lastAtRow->last_at ?? null;
+        $stateOrders = []; // state => order (from day rows first)
+
         if ($lastAt) {
             [$dayStart, $dayNext] = LivePrice::createdAtDayRange($lastAt);
-        } else {
-            $dayStart = '1970-01-01 00:00:00';
-            $dayNext = '1970-01-01 00:00:00';
+
+            // Same semantics as prior NOT EXISTS (name+form+cropYear closed, any state).
+            $closedPairs = DB::table('live_price_closing')
+                ->where('cropYear', $cropYear)
+                ->whereNotNull('closing')
+                ->where('closing', '!=', '')
+                ->whereIn('name', $nameIds)
+                ->whereIn('form', $formIds)
+                ->distinct()
+                ->get(['name', 'form']);
+
+            $closedPairKeys = [];
+            foreach ($closedPairs as $pair) {
+                $closedPairKeys[(string) $pair->name.'|'.(string) $pair->form] = true;
+            }
+
+            $latestIdList = LivePrice::query()
+                ->selectRaw('MAX(id) as id')
+                ->where('cropYear', $cropYear)
+                ->whereIn('name', $nameIds)
+                ->whereIn('form', $formIds)
+                ->where('name', '!=', '0')
+                ->where('form', '!=', '0')
+                ->where('created_at', '>=', $dayStart)
+                ->where('created_at', '<', $dayNext)
+                ->groupBy('name', 'form', 'state', 'cropYear')
+                ->pluck('id')
+                ->all();
+
+            if ($latestIdList !== []) {
+                $dayRows = LivePrice::query()
+                    ->whereIntegerInRaw('id', $latestIdList)
+                    ->whereNotNull('min_price')
+                    ->whereNotNull('max_price')
+                    ->where('min_price', '>', 0)
+                    ->where('max_price', '>', 0)
+                    ->whereNotNull('state')
+                    ->where('state', '!=', '')
+                    ->get(['state', 'name', 'form', 'state_order']);
+
+                foreach ($dayRows as $row) {
+                    $pairKey = (string) $row->name.'|'.(string) $row->form;
+                    if (isset($closedPairKeys[$pairKey])) {
+                        continue;
+                    }
+                    $state = (string) $row->state;
+                    if ($state === '') {
+                        continue;
+                    }
+                    if (! array_key_exists($state, $stateOrders)) {
+                        $stateOrders[$state] = null;
+                    }
+                    if ($row->state_order !== null && $row->state_order !== '') {
+                        $order = (int) $row->state_order;
+                        if ($stateOrders[$state] === null || $order < $stateOrders[$state]) {
+                            $stateOrders[$state] = $order;
+                        }
+                    }
+                }
+            }
         }
 
-        $excludeNewCrop = ((string) $cropYear === '2023' || (int) $cropYear === 2023);
-        $newCropSql = $excludeNewCrop ? ' AND LOWER(rf.form_name) NOT LIKE ? ' : '';
+        // Closing states for the crop year (same as prior UNION ALL branch).
+        $closingStates = DB::table('live_price_closing')
+            ->where('cropYear', $cropYear)
+            ->whereNotNull('closing')
+            ->where('closing', '!=', '')
+            ->whereIn('name', $nameIds)
+            ->whereIn('form', $formIds)
+            ->whereNotNull('state')
+            ->where('state', '!=', '')
+            ->distinct()
+            ->pluck('state')
+            ->map(fn ($s) => (string) $s)
+            ->all();
 
-        $sql = "
-            SELECT s.state
-            FROM (
-                SELECT
-                    u.state,
-                    MIN(COALESCE(
-                        u.state_order,
-                        (
-                            SELECT MIN(lpso.state_order)
-                            FROM live_prices lpso
-                            WHERE lpso.state = u.state
-                              AND lpso.state_order IS NOT NULL
-                        )
-                    )) AS state_order
-                FROM (
-                    SELECT lp.state AS state, lp.state_order AS state_order
-                    FROM live_prices lp
-                    INNER JOIN (
-                        SELECT MAX(lp2.id) AS id
-                        FROM live_prices lp2
-                        INNER JOIN rice_forms rf
-                            ON rf.id = lp2.form AND rf.type = ? AND rf.status = 1
-                        INNER JOIN rice_names rn
-                            ON rn.id = lp2.name AND rn.type = ?
-                        WHERE lp2.name != '0'
-                          AND lp2.form != '0'
-                          AND lp2.cropYear = ?
-                          AND lp2.created_at >= ?
-                          AND lp2.created_at < ?
-                          {$newCropSql}
-                        GROUP BY lp2.name, lp2.form, lp2.state, lp2.cropYear
-                    ) latest ON latest.id = lp.id
-                    WHERE lp.min_price IS NOT NULL
-                      AND lp.max_price IS NOT NULL
-                      AND lp.min_price > 0
-                      AND lp.max_price > 0
-                      AND lp.state IS NOT NULL
-                      AND lp.state != ''
-                      AND NOT EXISTS (
-                          SELECT 1
-                          FROM live_price_closing lpc
-                          INNER JOIN rice_forms rf
-                              ON rf.id = lpc.form AND rf.type = ? AND rf.status = 1
-                          INNER JOIN rice_names rn
-                              ON rn.id = lpc.name AND rn.type = ?
-                          WHERE lpc.name = lp.name
-                            AND lpc.form = lp.form
-                            AND lpc.cropYear = ?
-                            AND lpc.closing IS NOT NULL
-                            AND lpc.closing != ''
-                      )
-
-                    UNION ALL
-
-                    SELECT lpc.state AS state, NULL AS state_order
-                    FROM live_price_closing lpc
-                    INNER JOIN rice_forms rf
-                        ON rf.id = lpc.form AND rf.type = ? AND rf.status = 1
-                    INNER JOIN rice_names rn
-                        ON rn.id = lpc.name AND rn.type = ?
-                    WHERE lpc.cropYear = ?
-                      AND lpc.closing IS NOT NULL
-                      AND lpc.closing != ''
-                      AND lpc.state IS NOT NULL
-                      AND lpc.state != ''
-                ) u
-                GROUP BY u.state
-            ) s
-            WHERE s.state_order IS NOT NULL
-            ORDER BY s.state_order ASC, s.state ASC
-        ";
-
-        $bindings = [
-            $ricetype,
-            $ricetype,
-            $cropYear,
-            $dayStart,
-            $dayNext,
-        ];
-        if ($excludeNewCrop) {
-            $bindings[] = '%new crop%';
+        foreach ($closingStates as $state) {
+            if (! array_key_exists($state, $stateOrders)) {
+                $stateOrders[$state] = null;
+            }
         }
-        $bindings = array_merge($bindings, [
-            $ricetype,
-            $ricetype,
-            $cropYear,
-            $ricetype,
-            $ricetype,
-            $cropYear,
-        ]);
 
-        $rows = DB::select($sql, $bindings);
+        // Fill missing state_order with one grouped lookup (indexed), not a correlated scan.
+        $missingOrderStates = [];
+        foreach ($stateOrders as $state => $order) {
+            if ($order === null) {
+                $missingOrderStates[] = $state;
+            }
+        }
+        if ($missingOrderStates !== []) {
+            $lookups = LivePrice::query()
+                ->whereIn('state', $missingOrderStates)
+                ->whereNotNull('state_order')
+                ->groupBy('state')
+                ->selectRaw('state, MIN(state_order) as state_order')
+                ->pluck('state_order', 'state');
 
-        return array_values(array_map(static fn ($row) => (string) $row->state, $rows));
+            foreach ($lookups as $state => $order) {
+                $stateOrders[(string) $state] = (int) $order;
+            }
+        }
+
+        $ordered = [];
+        foreach ($stateOrders as $state => $order) {
+            if ($order === null) {
+                continue;
+            }
+            $ordered[] = ['state' => (string) $state, 'order' => (int) $order];
+        }
+
+        usort($ordered, static function ($a, $b) {
+            return ($a['order'] <=> $b['order']) ?: strcmp($a['state'], $b['state']);
+        });
+
+        return array_values(array_map(static fn ($row) => $row['state'], $ordered));
     }
 
     
@@ -10119,6 +10109,55 @@ if (!file_exists('uploads')) {
             ->map(fn ($dayRows) => $dayRows->sortByDesc('id')->first())
             ->sortBy(fn ($row) => $row->created_at->timestamp ?? 0)
             ->values();
+    }
+
+    /**
+     * Chart series: latest live_prices row per IST calendar day for name+form+state.
+     * Uses DATE(created_at) grouping in SQL (created_at is IST wall-clock) so we
+     * never hydrate every intra-day update into PHP.
+     *
+     * @return \Illuminate\Support\Collection<int, \App\LivePrice>
+     */
+    private function latestLivePricesPerDayForChart(
+        int $nameId,
+        int $formId,
+        string $state,
+        ?string $periodStart,
+        string $periodEnd,
+        $cropYear = null
+    ) {
+        $query = LivePrice::query()
+            ->selectRaw('MAX(id) as id')
+            ->where('name', $nameId)
+            ->where('form', $formId)
+            ->where('state', $state)
+            ->whereNotNull('max_price')
+            ->where('max_price', '!=', '')
+            ->where('max_price', '>', 0);
+
+        if ($cropYear !== null && trim((string) $cropYear) !== '') {
+            $this->applyLivePriceCropYearMatch($query, $cropYear);
+        }
+
+        if ($periodStart !== null && $periodStart !== '') {
+            $query->createdBetweenDays($periodStart, $periodEnd);
+        } else {
+            $query->createdOnOrBeforeDay($periodEnd);
+        }
+
+        $latestIds = $query
+            ->groupBy(DB::raw('DATE(created_at)'))
+            ->pluck('id')
+            ->all();
+
+        if ($latestIds === []) {
+            return collect();
+        }
+
+        return LivePrice::query()
+            ->whereIntegerInRaw('id', $latestIds)
+            ->orderBy('created_at')
+            ->get(['id', 'created_at', 'max_price', 'min_price', 'cropYear', 'name', 'form', 'state']);
     }
 
     /**

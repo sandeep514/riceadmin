@@ -4,17 +4,22 @@
 @php
     $tab = $tab ?? 'about';
     $window = $window ?? 15;
+    $formRoute = $formRoute ?? ($tab === 'expired' ? 'activity.expired-users' : 'activity.about-to-expire-users');
+    $pageTitle = $tab === 'expired' ? 'Expired Users' : 'About to Expire Users';
+    $pageSmall = $tab === 'expired'
+        ? 'Subscribed users whose plan has ended'
+        : 'Subscribed users whose plan expires soon';
 @endphp
 <div class="content-wrapper">
     <section class="content-header">
         <h1>
-            Expiring / Expired Users
-            <small>Subscription / plan expiry</small>
+            {{ $pageTitle }}
+            <small>{{ $pageSmall }}</small>
         </h1>
         <ol class="breadcrumb">
             <li><a href="javascript:void(0)"><i class="fa fa-dashboard"></i> Home</a></li>
             <li>Activity Logs</li>
-            <li class="active">Expiring / Expired Users</li>
+            <li class="active">{{ $pageTitle }}</li>
         </ol>
     </section>
 
@@ -23,27 +28,11 @@
             <div class="col-xs-12">
                 <div class="box">
                     <div class="box-header with-border">
-                        <h3 class="box-title">Users by expiry status</h3>
-                    </div>
-
-                    <div style="padding:10px 10px 0;">
-                        <ul class="nav nav-tabs">
-                            <li class="{{ $tab === 'about' ? 'active' : '' }}">
-                                <a href="{{ route('activity.expiring-users', ['tab' => 'about', 'source' => $source ?? 'all', 'window' => $window]) }}">
-                                    About to Expire
-                                </a>
-                            </li>
-                            <li class="{{ $tab === 'expired' ? 'active' : '' }}">
-                                <a href="{{ route('activity.expiring-users', ['tab' => 'expired', 'source' => $source ?? 'all', 'window' => $window]) }}">
-                                    Expired Users
-                                </a>
-                            </li>
-                        </ul>
+                        <h3 class="box-title">{{ $pageTitle }}</h3>
                     </div>
 
                     <div style="padding:10px;">
-                        <form method="GET" action="{{ route('activity.expiring-users') }}" class="form-inline" style="display:flex;gap:10px;align-items:flex-end;flex-wrap:wrap;">
-                            <input type="hidden" name="tab" value="{{ $tab }}">
+                        <form method="GET" action="{{ route($formRoute) }}" class="form-inline" style="display:flex;gap:10px;align-items:flex-end;flex-wrap:wrap;">
                             <div class="form-group">
                                 <label for="source" style="margin-right:5px;">Source</label>
                                 <select name="source" id="source" class="form-control">
@@ -61,8 +50,6 @@
                                         @endforeach
                                     </select>
                                 </div>
-                            @else
-                                <input type="hidden" name="window" value="{{ $window }}">
                             @endif
                             <button type="submit" class="btn btn-primary btn-sm">Apply</button>
                         </form>

@@ -800,7 +800,11 @@
                 'activity.last-login-users',
                 'activity.plan-page',
                 'activity.new-users',
+                'activity.about-to-expire-users',
+                'activity.expired-users',
                 'activity.expiring-users',
+                'activity.incomplete-profile-users',
+                'activity.incomplete-profile-users.resend',
             ], true) ? 'active' : '' }}">
                 <a href="javascript:void(0)">
                     <i class="fa fa-history"></i>
@@ -819,8 +823,14 @@
                     <li class="{{ $currentRoute === 'activity.new-users' ? 'active' : '' }}">
                         <a href="{{ route('activity.new-users') }}"><i class="fa fa-circle-o"></i> New Users</a>
                     </li>
-                    <li class="{{ $currentRoute === 'activity.expiring-users' ? 'active' : '' }}">
-                        <a href="{{ route('activity.expiring-users') }}"><i class="fa fa-circle-o"></i> Expiring / Expired Users</a>
+                    <li class="{{ $currentRoute === 'activity.about-to-expire-users' ? 'active' : '' }}">
+                        <a href="{{ route('activity.about-to-expire-users') }}"><i class="fa fa-circle-o"></i> About to Expire Users</a>
+                    </li>
+                    <li class="{{ $currentRoute === 'activity.expired-users' ? 'active' : '' }}">
+                        <a href="{{ route('activity.expired-users') }}"><i class="fa fa-circle-o"></i> Expired Users</a>
+                    </li>
+                    <li class="{{ $currentRoute === 'activity.incomplete-profile-users' ? 'active' : '' }}">
+                        <a href="{{ route('activity.incomplete-profile-users') }}"><i class="fa fa-circle-o"></i> Incomplete Profile Users</a>
                     </li>
                 </ul>
             </li>

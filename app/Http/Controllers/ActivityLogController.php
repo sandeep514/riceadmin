@@ -4,7 +4,9 @@ namespace App\Http\Controllers;
 
 use App\Category;
 use App\PlanPageVisit;
+use App\ProfileReminderCampaign;
 use App\Role;
+use App\Support\QueuedMail;
 use App\User;
 use App\Vendorcategory;
 use App\WebUserSubscriptionModel;
@@ -13,6 +15,7 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
+use Illuminate\Support\Facades\Session;
 
 class ActivityLogController extends Controller
 {
@@ -140,16 +143,39 @@ class ActivityLogController extends Controller
     }
 
     /**
-     * About-to-expire and already-expired users (web period_end / app expired_on).
-     * Two tabs: about | expired.
+     * Subscribed users whose plan expires soon (web period_end / app expired_on).
+     */
+    public function aboutToExpireUsers(Request $request)
+    {
+        return $this->renderExpiryUsersLog($request, 'about');
+    }
+
+    /**
+     * Subscribed users whose plan has already expired.
+     */
+    public function expiredUsers(Request $request)
+    {
+        return $this->renderExpiryUsersLog($request, 'expired');
+    }
+
+    /**
+     * Legacy combined page → about-to-expire (tabs replaced by two sidebar logs).
      */
     public function expiringUsers(Request $request)
     {
         $tab = strtolower(trim((string) $request->input('tab', 'about')));
-        if (! in_array($tab, ['about', 'expired'], true)) {
-            $tab = 'about';
+        if ($tab === 'expired') {
+            return redirect()->route('activity.expired-users', $request->only(['source', 'window']));
         }
 
+        return redirect()->route('activity.about-to-expire-users', $request->only(['source', 'window']));
+    }
+
+    /**
+     * @param  'about'|'expired'  $tab
+     */
+    private function renderExpiryUsersLog(Request $request, string $tab)
+    {
         $source = $this->normalizeSource($request->input('source', 'all'));
         $window = (int) $request->input('window', 15);
         if (! in_array($window, [7, 15, 30], true)) {
@@ -196,6 +222,9 @@ class ActivityLogController extends Controller
             15 => 'Next 15 days',
             30 => 'Next 30 days',
         ];
+        $formRoute = $tab === 'expired'
+            ? 'activity.expired-users'
+            : 'activity.about-to-expire-users';
 
         return view('activity_logs.expiring_users', compact(
             'users',
@@ -205,8 +234,130 @@ class ActivityLogController extends Controller
             'window',
             'windows',
             'today',
-            'until'
+            'until',
+            'formRoute'
         ));
+    }
+
+    /**
+     * Incomplete web profile users (OTP login only) + last complete-profile reminder.
+     */
+    public function incompleteProfileUsers(Request $request)
+    {
+        $incompleteQuery = $this->incompleteWebProfileQuery();
+        $incompleteCount = (clone $incompleteQuery)->count();
+        $withEmailCount = (clone $incompleteQuery)
+            ->whereNotNull('email')
+            ->where('email', '!=', '')
+            ->count();
+
+        $lastCampaign = ProfileReminderCampaign::latestCampaign();
+        $lastSentAt = $lastCampaign?->sent_at
+            ? Carbon::parse($lastCampaign->sent_at)->timezone('Asia/Kolkata')
+            : null;
+
+        $sampleUsers = (clone $incompleteQuery)
+            ->with($this->userListRelations())
+            ->orderByDesc('id')
+            ->limit(100)
+            ->get();
+
+        return view('activity_logs.incomplete_profile', compact(
+            'incompleteCount',
+            'withEmailCount',
+            'lastCampaign',
+            'lastSentAt',
+            'sampleUsers'
+        ));
+    }
+
+    /**
+     * Queue complete-profile reminder emails to incomplete web users who have an email.
+     */
+    public function resendIncompleteProfileReminders(Request $request)
+    {
+        $incompleteQuery = $this->incompleteWebProfileQuery();
+        $incompleteCount = (clone $incompleteQuery)->count();
+
+        $recipients = (clone $incompleteQuery)
+            ->whereNotNull('email')
+            ->where('email', '!=', '')
+            ->orderBy('id')
+            ->get(['id', 'name', 'email']);
+
+        $portalUrl = rtrim((string) env('FRONTEND_URL', 'https://sntcgroup.com'), '/');
+        $emailed = 0;
+
+        foreach ($recipients as $user) {
+            $email = trim((string) $user->email);
+            if ($email === '' || ! filter_var($email, FILTER_VALIDATE_EMAIL)) {
+                continue;
+            }
+
+            $name = trim((string) ($user->name ?? '')) ?: 'User';
+            $queued = QueuedMail::send(
+                'mail.completeProfileReminder',
+                [
+                    'userName' => $name,
+                    'portalUrl' => $portalUrl,
+                ],
+                $email,
+                'Complete your SNTC profile',
+                'info@sntcgroup.com',
+                'SNTC Team - India',
+                $name
+            );
+
+            if ($queued) {
+                $emailed++;
+            }
+        }
+
+        $skippedNoEmail = max(0, $incompleteCount - $emailed);
+
+        ProfileReminderCampaign::create([
+            'sent_at' => Carbon::now('Asia/Kolkata'),
+            'incomplete_count' => $incompleteCount,
+            'emailed_count' => $emailed,
+            'skipped_no_email' => $skippedNoEmail,
+            'sent_by' => auth()->id(),
+        ]);
+
+        Session::flash(
+            'success',
+            'Success|Complete-profile reminder queued for '.$emailed.' user(s)'
+            .($skippedNoEmail > 0 ? ' ('.$skippedNoEmail.' skipped — no/invalid email).' : '.')
+        );
+
+        return redirect()->route('activity.incomplete-profile-users');
+    }
+
+    /**
+     * Web users who only completed OTP login (no personal/business profile, docs, or subscription).
+     * Matches Web Users onboarding stage "otp".
+     */
+    private function incompleteWebProfileQuery(): Builder
+    {
+        return User::query()
+            ->where('user_from', 'web')
+            ->whereDoesntHave('getWebUserSubscription')
+            ->whereDoesntHave('getWebUserAttachment', function ($q) {
+                $q->where(function ($outer) {
+                    $outer->where(function ($inner) {
+                        $inner->whereNotNull('panCard')->where('panCard', '!=', '');
+                    })->orWhere(function ($inner) {
+                        $inner->whereNotNull('farmer_file')->where('farmer_file', '!=', '');
+                    })->orWhere(function ($inner) {
+                        $inner->whereNotNull('gst_fssai')->where('gst_fssai', '!=', '');
+                    })->orWhere(function ($inner) {
+                        $inner->whereNotNull('gstCard')->where('gstCard', '!=', '');
+                    })->orWhere(function ($inner) {
+                        $inner->whereNotNull('fssaiCard')->where('fssaiCard', '!=', '');
+                    });
+                });
+            })
+            ->whereDoesntHave('getWebPersonalDetails')
+            ->whereDoesntHave('getWebBusinessDetails');
     }
 
     public function newUsers(Request $request)
