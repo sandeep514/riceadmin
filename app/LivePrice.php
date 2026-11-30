@@ -18,6 +18,16 @@ class LivePrice extends Model
         'high' => 'High',
     ];
 
+    /** App/API alias for demand (low|medium|high). */
+    protected $appends = ['availability'];
+
+    public function getAvailabilityAttribute(): ?string
+    {
+        $value = $this->attributes['demand'] ?? null;
+
+        return $value !== null && $value !== '' ? (string) $value : null;
+    }
+
     public function freshTimestamp()
     {
         return Carbon::now(self::TIMEZONE);
