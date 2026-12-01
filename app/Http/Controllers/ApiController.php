@@ -2856,14 +2856,14 @@ class ApiController extends Controller
 
         // Cached wrapper: identical JSON, 5-min TTL. Busted on admin price save.
         $chartVersion = (int) Cache::get('web:prices:version', 1);
-        $chartCacheKey = 'api:priceByPeriod:v2:'.$chartVersion.':'.md5(json_encode([$state, $riceType, $rice, $timePeriod, $request->get('year')]));
+        $chartCacheKey = 'api:priceByPeriod:v3:'.$chartVersion.':'.md5(json_encode([$state, $riceType, $rice, $timePeriod, $request->get('year')]));
         if (Cache::has($chartCacheKey)) {
             return response()->json(Cache::get($chartCacheKey));
         }
 
         $rice = str_replace('_', ' ', $rice);
-        // live_prices.state is stored uppercase (e.g. PUNJAB-HARYANA).
-        $state = strtoupper(trim(str_replace('_', '-', $state)));
+        // Resolve WEST_BENGAL vs WEST-BENGAL vs PUNJAB-HARYANA to the DB state value.
+        $state = $this->resolveLivePriceState($state);
 
         $todayDate = Carbon::now(LivePrice::TIMEZONE);
         $created_at = [];
@@ -10109,6 +10109,50 @@ if (!file_exists('uploads')) {
             ->map(fn ($dayRows) => $dayRows->sortByDesc('id')->first())
             ->sortBy(fn ($row) => $row->created_at->timestamp ?? 0)
             ->values();
+    }
+
+    /**
+     * Map an API/route state token to the actual live_prices.state value.
+     * Admin stores spaces as underscores (WEST_BENGAL); some clients send hyphens
+     * (WEST-BENGAL) or mixed case. Prefer a value that exists in live_prices.
+     */
+    private function resolveLivePriceState(string $decodedState): string
+    {
+        $decodedState = trim($decodedState);
+        if ($decodedState === '') {
+            return $decodedState;
+        }
+
+        $upper = strtoupper($decodedState);
+        $candidates = array_values(array_unique(array_filter([
+            $decodedState,
+            $upper,
+            str_replace('_', '-', $upper),
+            str_replace('_', ' ', $upper),
+            str_replace('-', '_', $upper),
+            str_replace('-', ' ', $upper),
+            str_replace(' ', '_', $upper),
+            str_replace(' ', '-', $upper),
+        ], static fn ($v) => $v !== null && $v !== '')));
+
+        $existing = LivePrice::query()
+            ->whereIn('state', $candidates)
+            ->distinct()
+            ->pluck('state')
+            ->all();
+
+        if ($existing === []) {
+            // Keep uppercase original; do not force underscore→hyphen.
+            return $upper;
+        }
+
+        foreach ($candidates as $candidate) {
+            if (in_array($candidate, $existing, true)) {
+                return (string) $candidate;
+            }
+        }
+
+        return (string) $existing[0];
     }
 
     /**
