@@ -13,12 +13,13 @@ class LivePrice extends Model
     protected $fillable = ['name', 'form', 'cropGrade', 'cropYear', 'min_price', 'max_price', 'state', 'up_down', 'demand', 'state_order','opening','closing','monthStart','monthEnd','is_updated_by_admin', 'status', 'created_at', 'updated_at'];
 
     public const DEMAND_OPTIONS = [
+        'very_low' => 'Very Low',
         'low' => 'Low',
         'medium' => 'Medium',
         'high' => 'High',
     ];
 
-    /** App/API alias for demand (low|medium|high). */
+    /** App/API alias for demand (very_low|low|medium|high). */
     protected $appends = ['availability'];
 
     public function getAvailabilityAttribute(): ?string

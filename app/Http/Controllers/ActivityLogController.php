@@ -7,6 +7,7 @@ use App\PlanPageVisit;
 use App\ProfileReminderCampaign;
 use App\Role;
 use App\Support\QueuedMail;
+use App\Support\WebUserReportQueries;
 use App\User;
 use App\Vendorcategory;
 use App\WebUserSubscriptionModel;
@@ -338,26 +339,7 @@ class ActivityLogController extends Controller
      */
     private function incompleteWebProfileQuery(): Builder
     {
-        return User::query()
-            ->where('user_from', 'web')
-            ->whereDoesntHave('getWebUserSubscription')
-            ->whereDoesntHave('getWebUserAttachment', function ($q) {
-                $q->where(function ($outer) {
-                    $outer->where(function ($inner) {
-                        $inner->whereNotNull('panCard')->where('panCard', '!=', '');
-                    })->orWhere(function ($inner) {
-                        $inner->whereNotNull('farmer_file')->where('farmer_file', '!=', '');
-                    })->orWhere(function ($inner) {
-                        $inner->whereNotNull('gst_fssai')->where('gst_fssai', '!=', '');
-                    })->orWhere(function ($inner) {
-                        $inner->whereNotNull('gstCard')->where('gstCard', '!=', '');
-                    })->orWhere(function ($inner) {
-                        $inner->whereNotNull('fssaiCard')->where('fssaiCard', '!=', '');
-                    });
-                });
-            })
-            ->whereDoesntHave('getWebPersonalDetails')
-            ->whereDoesntHave('getWebBusinessDetails');
+        return WebUserReportQueries::pendingProfile();
     }
 
     public function newUsers(Request $request)

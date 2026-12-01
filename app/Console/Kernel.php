@@ -24,7 +24,11 @@ class Kernel extends ConsoleKernel
      */
     protected function schedule(Schedule $schedule)
     {
-        // $schedule->command('inspire')->hourly();
+        // Daily web users Excel report (today / 30-day counts / pending approval / pending profile).
+        $schedule->command('report:daily-web-users')
+            ->dailyAt('19:00')
+            ->timezone('Asia/Kolkata')
+            ->withoutOverlapping();
     }
 
     /**

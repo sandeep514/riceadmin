@@ -285,7 +285,10 @@ class LivePricesController extends Controller
                         $priceModel->max_price  = $request->max[$state][$form];
                         $priceModel->state      = $state;
                         $priceModel->up_down    = $request->up_down[$state][$form];
-                        $priceModel->demand     = $request->demand[$state][$form] ?? null;
+                        $priceModel->demand     = (array_key_exists($form, $request->demand[$state] ?? [])
+                            && $request->demand[$state][$form] !== '')
+                            ? $request->demand[$state][$form]
+                            : null;
                         $priceModel->opening    = $request->opening[$state][$form]??'';
                         $priceModel->closing    = $request->closing[$state][$form]??'';
                         $priceModel->monthStart    = $request->monthStart[$state][$form]??'';
@@ -385,9 +388,11 @@ class LivePricesController extends Controller
         $monthStart     =   $request->monthStart[$state][$form]??'';
         $monthEnd       =   $request->monthEnd[$state][$form]??'';
         $up_down        =   (array_key_exists($form, $request->up_down[$state])? $request->up_down[$state][$form] : 'up' );
-        $demand         =   (array_key_exists($form, $request->demand[$state] ?? [])
-            ? ($request->demand[$state][$form] !== '' ? $request->demand[$state][$form] : null)
-            : null);
+        // "--" (empty) must clear availability; only inherit when the field was not posted.
+        $demandSubmitted = array_key_exists($form, $request->demand[$state] ?? []);
+        $demand = $demandSubmitted
+            ? (($request->demand[$state][$form] !== '') ? $request->demand[$state][$form] : null)
+            : null;
 
 
         $now = Carbon::now(config('app.timezone', 'Asia/Kolkata'));
@@ -405,7 +410,7 @@ class LivePricesController extends Controller
             ->orderBy('id', 'desc')
             ->first();
 
-        if ($demand === null) {
+        if (! $demandSubmitted) {
             $demand = $previousRow?->demand;
         }
 

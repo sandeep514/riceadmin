@@ -1,0 +1,17 @@
+# Laravel scheduler — required for daily web users report at 19:00 Asia/Kolkata
+# (`php artisan report:daily-web-users`) and any other Kernel::schedule() entries.
+#
+# INSTALL (adjust path to the live/staging app root):
+#   sudo cp deploy/supervisor/laravel-scheduler.cron /etc/cron.d/riceadmin-scheduler
+#   sudo chmod 644 /etc/cron.d/riceadmin-scheduler
+#
+# VERIFY:
+#   sudo cat /etc/cron.d/riceadmin-scheduler
+#   php artisan schedule:list
+#   # Around 19:00 IST, check storage/logs/laravel.log for "Daily web users report sent"
+#
+# NOTE: This is separate from the queue worker (riceadmin-queue.conf).
+# The daily report runs inside schedule:run (sync mail). Keep the queue worker
+# running for notifications / QueuedMail jobs.
+
+* * * * * www-data cd /var/www/html/snjtradelink.com/staging && php artisan schedule:run >> /dev/null 2>&1
