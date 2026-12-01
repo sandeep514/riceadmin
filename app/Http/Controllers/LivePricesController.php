@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\LivePrice;
+use App\LivePriceQualityStatus;
 use App\RiceForm;
 use App\RiceName;
 use App\LivePriceStatusMessage;
@@ -113,7 +114,8 @@ class LivePricesController extends Controller
                     'today_price'=> $today_price,
                     'lastPrices' => $lastPrices,
                     'livePrice'  => $livePrice,
-                    'lastYears'  => $lastYears
+                    'lastYears'  => $lastYears,
+                    'qualityStatusMap' => LivePriceQualityStatus::statusMapForName((int) $riceModel->id),
                 ]);
             }
 
@@ -159,6 +161,10 @@ class LivePricesController extends Controller
         ];
         
         $prices = collect();
+        $qualityStatusMap = [];
+        if ($riceModel) {
+            $qualityStatusMap = LivePriceQualityStatus::statusMapForName((int) $riceModel->id);
+        }
 
         return view('live_prices.create', [
             'lastYears'  => $lastYears,
@@ -170,7 +176,8 @@ class LivePricesController extends Controller
             'lastPrices' => $lastPrices,
             'RiceForm'   => $RiceForm,
             'RiceName'   => $RiceName,
-            'LivePriceStatusMessage' => $LivePriceStatusMessage
+            'LivePriceStatusMessage' => $LivePriceStatusMessage,
+            'qualityStatusMap' => $qualityStatusMap,
         ]);
     }
 
@@ -794,6 +801,42 @@ class LivePricesController extends Controller
         Cache::increment('web:prices:version');
 
         Session::flash('success', 'Success|Market status updated to ' . ucfirst($status) . ' (manual override until next schedule change).');
+        return back();
+    }
+
+    /**
+     * Open / Hold a single live-price quality row (rice name + form + state).
+     */
+    public function updateQualityStatus(Request $request)
+    {
+        $statusKey = strtolower(trim((string) $request->input('status', '')));
+        $map = [
+            'open' => LivePriceQualityStatus::STATUS_OPEN,
+            'hold' => LivePriceQualityStatus::STATUS_HOLD,
+        ];
+
+        if (! isset($map[$statusKey])) {
+            Session::flash('error', 'Error|Invalid quality status. Use open or hold.');
+            return back();
+        }
+
+        $name = (int) $request->input('name');
+        $form = (int) $request->input('form');
+        $state = trim((string) $request->input('state', ''));
+
+        if ($name < 1 || $form < 1 || $state === '') {
+            Session::flash('error', 'Error|Name, form and state are required.');
+            return back();
+        }
+
+        LivePriceQualityStatus::upsertStatus($name, $form, $state, $map[$statusKey]);
+        Cache::increment('web:prices:version');
+
+        Session::flash(
+            'success',
+            'Success|Quality status set to '.ucfirst($statusKey).' for this form/state.'
+        );
+
         return back();
     }
 }

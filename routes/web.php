@@ -690,6 +690,7 @@ Route::group(['prefix'=>'administrator'], function(){
             Route::POST('upload/ports' , ['as' => 'upload.image.state' , 'uses' => 'PortsController@uploadStateImage']);
 
             Route::get('update/live/price/market/status/{status}',['as'=>'update.live.price.market.status','uses'=>'LivePricesController@updateMarketStatus']);
+            Route::post('update/live/price/quality/status',['as'=>'update.live.price.quality.status','uses'=>'LivePricesController@updateQualityStatus']);
 
             // App settings (Call Now + market schedule)
             Route::get('settings', ['as' => 'settings.index', 'uses' => 'SettingsController@index']);

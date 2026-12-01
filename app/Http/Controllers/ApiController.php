@@ -6,6 +6,7 @@ use App\WebVendorCategory;
 use App\CategoryRoleMap;
 use App\Courier;
 use App\LivePrice;
+use App\LivePriceQualityStatus;
 use App\LivePricesOpeningClosing;
 use App\MillStatus;
 use App\Packing;
@@ -1572,6 +1573,8 @@ class ApiController extends Controller
                     })
                     ->values();
 
+                LivePriceQualityStatus::attachToPriceRows($data, $state);
+
                 foreach ($data->sortBy('name_rel.order') as $v) {
                     $replaceHignfn = explode('-', $v->name_rel->type);
                     $implodeUnderscore = implode('_', $replaceHignfn);
@@ -2441,6 +2444,8 @@ class ApiController extends Controller
                     && $this->hasUsableLivePrice($row);
             })
             ->values();
+
+        LivePriceQualityStatus::attachToPriceRows($data, $state);
 
         /*
         |--------------------------------------------------------------------------

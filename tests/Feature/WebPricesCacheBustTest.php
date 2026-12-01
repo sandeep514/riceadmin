@@ -41,6 +41,17 @@ class WebPricesCacheBustTest extends TestCase
         );
     }
 
+    public function test_quality_status_change_busts_web_prices_cache(): void
+    {
+        $body = $this->controllerMethodBody('updateQualityStatus');
+
+        $this->assertStringContainsString(
+            "Cache::increment('web:prices:version')",
+            $body,
+            'updateQualityStatus() must bust the web prices cache or quality hold/open goes stale'
+        );
+    }
+
     public function test_price_save_paths_bust_web_prices_cache(): void
     {
         foreach (['savePrice', 'savePriceSingle'] as $method) {

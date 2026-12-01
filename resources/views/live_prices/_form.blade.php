@@ -1,3 +1,6 @@
+@php
+    $qualityStatusMap = $qualityStatusMap ?? [];
+@endphp
 <style>
     .nonbasmatitabs .nav>li>a {
         padding: 10px 11px;
@@ -55,6 +58,7 @@
                                                         <th>Max Price</th>
                                                         <th>Up/Down</th>
                                                         <th>Demand</th>
+                                                        <th>Status</th>
                                                         <th>Action</th>
                                                     </tr>
                                                     </thead>
@@ -71,9 +75,12 @@
                                                             $cropGrade = null;
                                                             $monthStart = null;
                                                             $monthEnd = null;
+                                                            $stateKey = str_replace(' ' , '_' , $keyy);
+                                                            $qualityKey = ($riceModel->id ?? 0).'|'.$form->id.'|'.$stateKey;
+                                                            $rowQualityStatus = (int) (($qualityStatusMap[$qualityKey] ?? \App\LivePriceQualityStatus::STATUS_OPEN));
                                                             
                                                             if($lastPrices != null){
-                                                                $details = $lastPrices->where('form',$form->id)->where('state', str_replace(' ' , '_' , $keyy) )->first();
+                                                                $details = $lastPrices->where('form',$form->id)->where('state', $stateKey )->first();
                                                                 if($details != null){
                                                                     $min = $details->min_price;
                                                                     $max = $details->max_price;
@@ -89,56 +96,79 @@
                                                                 }
                                                             }
                                                         @endphp
-                                                            <tr>
+                                                            <tr class="{{ $rowQualityStatus === \App\LivePriceQualityStatus::STATUS_HOLD ? 'warning' : '' }}">
                                                                 <!-- {!! Form::open(['route'=>'save.price' , 'id' => 'formCreate']) !!} -->
                                                                     <td class="col-md-2">
                                                                         <input type="checkbox" name="check" class="check_user_templete">{{ $form->form_name }}
                                                                     </td>
                                                                     
-                                                                    <input type="hidden" name="state" value="{{str_replace(' ' , '_' , $keyy)}}">
+                                                                    <input type="hidden" name="state" value="{{ $stateKey }}">
                                                                     <input type="hidden" name="form" value="{{$form->id}}">
                                                                     <input type="hidden" name="name" value="{{$riceModel->id}}">
 
                                                                     <td class="col-md-1">
-                                                                        <input type="text" value="{{ $opening }}" name="opening[{{str_replace(' ' , '_' , $keyy)}}][{{$form->id}}]" placeholder="Opening" class="form-control" > 
+                                                                        <input type="text" value="{{ $opening }}" name="opening[{{ $stateKey }}][{{$form->id}}]" placeholder="Opening" class="form-control" > 
                                                                     </td>
                                                                     <td class="col-md-1"> 
-                                                                        <input type="text" value="{{ $closing }}" name="closing[{{str_replace(' ' , '_' , $keyy)}}][{{$form->id}}]" placeholder="Closing" class="form-control" > 
+                                                                        <input type="text" value="{{ $closing }}" name="closing[{{ $stateKey }}][{{$form->id}}]" placeholder="Closing" class="form-control" > 
                                                                     </td>
 
                                                                     <td class="col-md-1">
-                                                                        <input type="number" min="1" max="12" value="{{ $monthStart }}" name="monthStart[{{str_replace(' ' , '_' , $keyy)}}][{{$form->id}}]" placeholder="Month Start" class="form-control" > 
+                                                                        <input type="number" min="1" max="12" value="{{ $monthStart }}" name="monthStart[{{ $stateKey }}][{{$form->id}}]" placeholder="Month Start" class="form-control" > 
                                                                     </td>
                                                                     <td class="col-md-1"> 
-                                                                        <input type="number" min="1" max="12" value="{{ $monthEnd }}" name="monthEnd[{{str_replace(' ' , '_' , $keyy)}}][{{$form->id}}]" placeholder="Month End" class="form-control" > 
+                                                                        <input type="number" min="1" max="12" value="{{ $monthEnd }}" name="monthEnd[{{ $stateKey }}][{{$form->id}}]" placeholder="Month End" class="form-control" > 
                                                                     </td>
 
 
                                                                     <td class="col-md-1">
-                                                                        <select name="cropYear[{{str_replace(' ' , '_' , $keyy)}}][{{$form->id}}]" class='form-control'>
+                                                                        <select name="cropYear[{{ $stateKey }}][{{$form->id}}]" class='form-control'>
                                                                             @foreach($lastYears as $k => $v)
                                                                                 <option value="{{ $v }}" {{ ($cropYear == $v)?'selected':'' }}>{{$v}}</option>
                                                                             @endforeach
                                                                         </select>
                                                                     </td>
                                                                     <td class="col-md-1">
-                                                                        <select name="cropGrade[{{str_replace(' ' , '_' , $keyy)}}][{{$form->id}}]" class='form-control'>
+                                                                        <select name="cropGrade[{{ $stateKey }}][{{$form->id}}]" class='form-control'>
                                                                             @foreach(App\RiceForm::$grade as $k => $v)
                                                                                 <option value="{{ $k }}" {{ ($cropGrade == $v)?'selected':'' }}>{{$v}}</option>
                                                                             @endforeach
                                                                         </select>
                                                                     </td>
                                                                     <td class="col-md-1">
-                                                                        {!! Form::text('min['.str_replace(' ' , '_' , $keyy).']['.$form->id.']',$min,['class'=>'form-control']) !!}
+                                                                        {!! Form::text('min['.$stateKey.']['.$form->id.']',$min,['class'=>'form-control']) !!}
                                                                     </td>
                                                                     <td class="col-md-1">
-                                                                        {!! Form::text('max['.str_replace(' ' , '_' , $keyy).']['.$form->id.']',$max,['class'=>'form-control']) !!}
+                                                                        {!! Form::text('max['.$stateKey.']['.$form->id.']',$max,['class'=>'form-control']) !!}
                                                                     </td>
                                                                     <td class="col-md-1">
-                                                                        {!! Form::select('up_down['.str_replace(' ' , '_' , $keyy).']['.$form->id.']',['up'=>'Up','down'=>'Down','stable'=>'Stable'],$upDown,['class'=>'form-control']) !!}
+                                                                        {!! Form::select('up_down['.$stateKey.']['.$form->id.']',['up'=>'Up','down'=>'Down','stable'=>'Stable'],$upDown,['class'=>'form-control']) !!}
                                                                     </td>
                                                                     <td class="col-md-1">
-                                                                        {!! Form::select('demand['.str_replace(' ' , '_' , $keyy).']['.$form->id.']', ['' => '--'] + \App\LivePrice::DEMAND_OPTIONS, $demand, ['class'=>'form-control']) !!}
+                                                                        {!! Form::select('demand['.$stateKey.']['.$form->id.']', ['' => '--'] + \App\LivePrice::DEMAND_OPTIONS, $demand, ['class'=>'form-control']) !!}
+                                                                    </td>
+                                                                    <td class="col-md-1" style="min-width:120px;">
+                                                                        <span class="label label-{{ $rowQualityStatus === \App\LivePriceQualityStatus::STATUS_HOLD ? 'warning' : 'success' }}">
+                                                                            {{ strtoupper(\App\LivePriceQualityStatus::labelFor($rowQualityStatus)) }}
+                                                                        </span>
+                                                                        <div style="margin-top:4px;display:flex;gap:4px;flex-wrap:wrap;">
+                                                                            <form method="POST" action="{{ route('update.live.price.quality.status') }}" class="quality-status-form" style="display:inline;">
+                                                                                @csrf
+                                                                                <input type="hidden" name="name" value="{{ $riceModel->id }}">
+                                                                                <input type="hidden" name="form" value="{{ $form->id }}">
+                                                                                <input type="hidden" name="state" value="{{ $stateKey }}">
+                                                                                <input type="hidden" name="status" value="open">
+                                                                                <button type="submit" class="btn btn-xs btn-primary" {{ $rowQualityStatus === \App\LivePriceQualityStatus::STATUS_OPEN ? 'disabled' : '' }}>Open</button>
+                                                                            </form>
+                                                                            <form method="POST" action="{{ route('update.live.price.quality.status') }}" class="quality-status-form" style="display:inline;">
+                                                                                @csrf
+                                                                                <input type="hidden" name="name" value="{{ $riceModel->id }}">
+                                                                                <input type="hidden" name="form" value="{{ $form->id }}">
+                                                                                <input type="hidden" name="state" value="{{ $stateKey }}">
+                                                                                <input type="hidden" name="status" value="hold">
+                                                                                <button type="submit" class="btn btn-xs btn-danger" {{ $rowQualityStatus === \App\LivePriceQualityStatus::STATUS_HOLD ? 'disabled' : '' }}>Hold</button>
+                                                                            </form>
+                                                                        </div>
                                                                     </td>
                                                                     <td class="col-md-1">
                                                                         <input type="submit" name="submitPrice" id="submitPrice" value="Submit">
@@ -195,6 +225,8 @@
                                                     <th>Max Price</th>
                                                     <th>Up/Down</th>
                                                     <th>Demand</th>
+                                                    <th>Status</th>
+                                                    <th>Action</th>
                                                 </tr>
                                                 </thead>
                                                 <tbody>
@@ -212,9 +244,12 @@
                                                         $demand = null;
                                                         $cropYear = null;
                                                         $cropGrade = null;
+                                                        $stateKey = str_replace(' ' , '_' , $keyy);
+                                                        $qualityKey = ($riceModel->id ?? 0).'|'.$form->id.'|'.$stateKey;
+                                                        $rowQualityStatus = (int) (($qualityStatusMap[$qualityKey] ?? \App\LivePriceQualityStatus::STATUS_OPEN));
 
                                                         if($lastPrices != null){
-                                                            $details = $lastPrices->where('form',$form->id)->where('state', str_replace(' ' , '_' , $keyy))->first();
+                                                            $details = $lastPrices->where('form',$form->id)->where('state', $stateKey)->first();
                                                             if($details != null){
                                                                 $min = $details->min_price;
                                                                 $max = $details->max_price;
@@ -230,25 +265,25 @@
                                                         }
                                                     @endphp
                                                     
-                                                        <tr>
+                                                        <tr class="{{ $rowQualityStatus === \App\LivePriceQualityStatus::STATUS_HOLD ? 'warning' : '' }}">
                                                             <td> <input type="checkbox" name="check" class="check_user_templete"> {{ $form->form_name }}</td>
-                                                            <input type="hidden" name="state" value="{{str_replace(' ' , '_' , $keyy)}}">
+                                                            <input type="hidden" name="state" value="{{ $stateKey }}">
                                                             <input type="hidden" name="form" value="{{$form->id}}">
                                                             <input type="hidden" name="name" value="{{$riceModel->id}}">
                                                             <td class="col-md-1">
-                                                                <input type="text" value="{{ $opening }}" name="opening[{{str_replace(' ' , '_' , $keyy)}}][{{$form->id}}]" placeholder="Opening" class="form-control" > 
+                                                                <input type="text" value="{{ $opening }}" name="opening[{{ $stateKey }}][{{$form->id}}]" placeholder="Opening" class="form-control" > 
                                                             </td>
                                                             <td class="col-md-1"> 
-                                                                <input type="text" value="{{ $closing }}" name="closing[{{str_replace(' ' , '_' , $keyy)}}][{{$form->id}}]" placeholder="Closing" class="form-control" > 
+                                                                <input type="text" value="{{ $closing }}" name="closing[{{ $stateKey }}][{{$form->id}}]" placeholder="Closing" class="form-control" > 
                                                             </td>
                                                             <td class="col-md-1">
-                                                                <input type="number" min="1" max="12" value="{{ $monthStart }}" name="monthStart[{{str_replace(' ' , '_' , $keyy)}}][{{$form->id}}]" placeholder="Month Start" class="form-control" > 
+                                                                <input type="number" min="1" max="12" value="{{ $monthStart }}" name="monthStart[{{ $stateKey }}][{{$form->id}}]" placeholder="Month Start" class="form-control" > 
                                                             </td>
                                                             <td class="col-md-1"> 
-                                                                <input type="number" min="1" max="12" value="{{ $monthEnd }}" name="monthEnd[{{str_replace(' ' , '_' , $keyy)}}][{{$form->id}}]" placeholder="Month End" class="form-control" > 
+                                                                <input type="number" min="1" max="12" value="{{ $monthEnd }}" name="monthEnd[{{ $stateKey }}][{{$form->id}}]" placeholder="Month End" class="form-control" > 
                                                             </td>
                                                             <td>
-                                                                <select name="cropYear[{{str_replace(' ' , '_' , $keyy)}}][{{$form->id}}]" class='form-control'>
+                                                                <select name="cropYear[{{ $stateKey }}][{{$form->id}}]" class='form-control'>
                                                                     @foreach($lastYears as $k => $v)
                                                                         <option value="{{ $v }}" {{ ($cropYear == $v)?'selected':'' }}>{{$v}}</option>
                                                                     @endforeach
@@ -257,7 +292,7 @@
                                                             </td>
                                                             <td>
                                                                 
-                                                                <select name="cropGrade[{{str_replace(' ' , '_' , $keyy)}}][{{$form->id}}]" class='form-control'>
+                                                                <select name="cropGrade[{{ $stateKey }}][{{$form->id}}]" class='form-control'>
                                                                     @foreach(App\RiceForm::$grade as $k => $v)
                                                                         <option value="{{ $k }}" {{ ($cropGrade == $v)?'selected':'' }}>{{$v}}</option>
                                                                     @endforeach
@@ -265,18 +300,40 @@
 
                                                             </td>
                                                             <td>
-                                                                {!! Form::text('min['.str_replace(' ' , '_' , $keyy).']['.$form->id.']',$min,['class'=>'form-control']) !!}
+                                                                {!! Form::text('min['.$stateKey.']['.$form->id.']',$min,['class'=>'form-control']) !!}
                                                             </td>
                                                             <td>
-                                                                {!! Form::text('max['.str_replace(' ' , '_' , $keyy).']['.$form->id.']',$max,['class'=>'form-control']) !!}
+                                                                {!! Form::text('max['.$stateKey.']['.$form->id.']',$max,['class'=>'form-control']) !!}
                                                             </td>
                                                             <td>
-                                                                {!! Form::select('up_down['.str_replace(' ' , '_' , $keyy).']['.$form->id.']',['up'=>'Up','down'=>'Down','stable'=>'Stable'],$upDown,['class'=>'form-control']) !!}
+                                                                {!! Form::select('up_down['.$stateKey.']['.$form->id.']',['up'=>'Up','down'=>'Down','stable'=>'Stable'],$upDown,['class'=>'form-control']) !!}
                                                             </td>
                                                             <td>
-                                                                {!! Form::select('demand['.str_replace(' ' , '_' , $keyy).']['.$form->id.']', ['' => '--'] + \App\LivePrice::DEMAND_OPTIONS, $demand, ['class'=>'form-control']) !!}
+                                                                {!! Form::select('demand['.$stateKey.']['.$form->id.']', ['' => '--'] + \App\LivePrice::DEMAND_OPTIONS, $demand, ['class'=>'form-control']) !!}
                                                             </td>
-
+                                                            <td style="min-width:120px;">
+                                                                <span class="label label-{{ $rowQualityStatus === \App\LivePriceQualityStatus::STATUS_HOLD ? 'warning' : 'success' }}">
+                                                                    {{ strtoupper(\App\LivePriceQualityStatus::labelFor($rowQualityStatus)) }}
+                                                                </span>
+                                                                <div style="margin-top:4px;display:flex;gap:4px;flex-wrap:wrap;">
+                                                                    <form method="POST" action="{{ route('update.live.price.quality.status') }}" class="quality-status-form" style="display:inline;">
+                                                                        @csrf
+                                                                        <input type="hidden" name="name" value="{{ $riceModel->id }}">
+                                                                        <input type="hidden" name="form" value="{{ $form->id }}">
+                                                                        <input type="hidden" name="state" value="{{ $stateKey }}">
+                                                                        <input type="hidden" name="status" value="open">
+                                                                        <button type="submit" class="btn btn-xs btn-primary" {{ $rowQualityStatus === \App\LivePriceQualityStatus::STATUS_OPEN ? 'disabled' : '' }}>Open</button>
+                                                                    </form>
+                                                                    <form method="POST" action="{{ route('update.live.price.quality.status') }}" class="quality-status-form" style="display:inline;">
+                                                                        @csrf
+                                                                        <input type="hidden" name="name" value="{{ $riceModel->id }}">
+                                                                        <input type="hidden" name="form" value="{{ $form->id }}">
+                                                                        <input type="hidden" name="state" value="{{ $stateKey }}">
+                                                                        <input type="hidden" name="status" value="hold">
+                                                                        <button type="submit" class="btn btn-xs btn-danger" {{ $rowQualityStatus === \App\LivePriceQualityStatus::STATUS_HOLD ? 'disabled' : '' }}>Hold</button>
+                                                                    </form>
+                                                                </div>
+                                                            </td>
                                                             <td class="col-md-1">
                                                                 <input type="submit" name="submitPrice" id="submitPrice" value="Submit">
                                                             </td>
@@ -314,8 +371,9 @@
                 formData.append('checked', checked ? 1 : 0);
                 formData.append('_token', $('meta[name="csrf-token"]').attr('content'));
 
-                // all inputs & selects in this row
+                // all inputs & selects in this row (skip per-quality Open/Hold forms)
                 $row.find('input, select').each(function () {
+                    if ($(this).closest('.quality-status-form').length) return;
                     let name = $(this).attr('name');
                     if (!name) return;
 

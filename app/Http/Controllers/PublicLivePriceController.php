@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\LivePrice;
+use App\LivePriceQualityStatus;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
@@ -142,6 +143,15 @@ class PublicLivePriceController extends Controller
             ->map(fn ($group) => $group->sortByDesc('id')->first())
             ->values();
 
+        $qualityByState = [];
+        foreach ($rows->pluck('state')->unique()->filter() as $stateName) {
+            $map = [];
+            foreach (LivePriceQualityStatus::query()->where('state', $stateName)->get(['name', 'form', 'status']) as $qs) {
+                $map[(int) $qs->name.'|'.(int) $qs->form] = (int) $qs->status;
+            }
+            $qualityByState[(string) $stateName] = $map;
+        }
+
         $nested = [];
 
         foreach ($rows as $row) {
@@ -154,6 +164,8 @@ class PublicLivePriceController extends Controller
             $state = (string) $row->state;
             $riceName = (string) $row->name_rel->name;
             $formName = (string) $row->form_rel->form_name;
+            $qualityStatus = $qualityByState[$state][(int) $row->name.'|'.(int) $row->form]
+                ?? LivePriceQualityStatus::STATUS_OPEN;
 
             if (! isset($nested[$state])) {
                 $nested[$state] = [];
@@ -175,6 +187,9 @@ class PublicLivePriceController extends Controller
                 'demand' => $row->demand,
                 'availability' => $row->demand,
                 'opening' => $row->opening,
+                'quality_status' => $qualityStatus,
+                'quality_status_label' => LivePriceQualityStatus::labelFor($qualityStatus),
+                'is_on_hold' => LivePriceQualityStatus::isHold($qualityStatus),
             ];
         }
 
