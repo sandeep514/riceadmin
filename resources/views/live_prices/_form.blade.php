@@ -147,27 +147,17 @@
                                                                     <td class="col-md-1">
                                                                         {!! Form::select('demand['.$stateKey.']['.$form->id.']', ['' => '--'] + \App\LivePrice::DEMAND_OPTIONS, $demand, ['class'=>'form-control']) !!}
                                                                     </td>
-                                                                    <td class="col-md-1" style="min-width:120px;">
-                                                                        <span class="label label-{{ $rowQualityStatus === \App\LivePriceQualityStatus::STATUS_HOLD ? 'warning' : 'success' }}">
+                                                                    <td class="col-md-1 quality-status-cell" style="min-width:120px;"
+                                                                        data-name="{{ $riceModel->id }}"
+                                                                        data-form="{{ $form->id }}"
+                                                                        data-state="{{ $stateKey }}"
+                                                                        data-status="{{ $rowQualityStatus }}">
+                                                                        <span class="label quality-status-label label-{{ $rowQualityStatus === \App\LivePriceQualityStatus::STATUS_HOLD ? 'warning' : 'success' }}">
                                                                             {{ strtoupper(\App\LivePriceQualityStatus::labelFor($rowQualityStatus)) }}
                                                                         </span>
-                                                                        <div style="margin-top:4px;display:flex;gap:4px;flex-wrap:wrap;">
-                                                                            <form method="POST" action="{{ route('update.live.price.quality.status') }}" class="quality-status-form" style="display:inline;">
-                                                                                @csrf
-                                                                                <input type="hidden" name="name" value="{{ $riceModel->id }}">
-                                                                                <input type="hidden" name="form" value="{{ $form->id }}">
-                                                                                <input type="hidden" name="state" value="{{ $stateKey }}">
-                                                                                <input type="hidden" name="status" value="open">
-                                                                                <button type="submit" class="btn btn-xs btn-primary" {{ $rowQualityStatus === \App\LivePriceQualityStatus::STATUS_OPEN ? 'disabled' : '' }}>Open</button>
-                                                                            </form>
-                                                                            <form method="POST" action="{{ route('update.live.price.quality.status') }}" class="quality-status-form" style="display:inline;">
-                                                                                @csrf
-                                                                                <input type="hidden" name="name" value="{{ $riceModel->id }}">
-                                                                                <input type="hidden" name="form" value="{{ $form->id }}">
-                                                                                <input type="hidden" name="state" value="{{ $stateKey }}">
-                                                                                <input type="hidden" name="status" value="hold">
-                                                                                <button type="submit" class="btn btn-xs btn-danger" {{ $rowQualityStatus === \App\LivePriceQualityStatus::STATUS_HOLD ? 'disabled' : '' }}>Hold</button>
-                                                                            </form>
+                                                                        <div class="quality-status-actions" style="margin-top:4px;display:flex;gap:4px;flex-wrap:wrap;">
+                                                                            <button type="button" class="btn btn-xs btn-primary quality-status-btn" data-status="open" {{ $rowQualityStatus === \App\LivePriceQualityStatus::STATUS_OPEN ? 'disabled' : '' }}>Open</button>
+                                                                            <button type="button" class="btn btn-xs btn-danger quality-status-btn" data-status="hold" {{ $rowQualityStatus === \App\LivePriceQualityStatus::STATUS_HOLD ? 'disabled' : '' }}>Hold</button>
                                                                         </div>
                                                                     </td>
                                                                     <td class="col-md-1">
@@ -311,27 +301,17 @@
                                                             <td>
                                                                 {!! Form::select('demand['.$stateKey.']['.$form->id.']', ['' => '--'] + \App\LivePrice::DEMAND_OPTIONS, $demand, ['class'=>'form-control']) !!}
                                                             </td>
-                                                            <td style="min-width:120px;">
-                                                                <span class="label label-{{ $rowQualityStatus === \App\LivePriceQualityStatus::STATUS_HOLD ? 'warning' : 'success' }}">
+                                                            <td class="quality-status-cell" style="min-width:120px;"
+                                                                data-name="{{ $riceModel->id }}"
+                                                                data-form="{{ $form->id }}"
+                                                                data-state="{{ $stateKey }}"
+                                                                data-status="{{ $rowQualityStatus }}">
+                                                                <span class="label quality-status-label label-{{ $rowQualityStatus === \App\LivePriceQualityStatus::STATUS_HOLD ? 'warning' : 'success' }}">
                                                                     {{ strtoupper(\App\LivePriceQualityStatus::labelFor($rowQualityStatus)) }}
                                                                 </span>
-                                                                <div style="margin-top:4px;display:flex;gap:4px;flex-wrap:wrap;">
-                                                                    <form method="POST" action="{{ route('update.live.price.quality.status') }}" class="quality-status-form" style="display:inline;">
-                                                                        @csrf
-                                                                        <input type="hidden" name="name" value="{{ $riceModel->id }}">
-                                                                        <input type="hidden" name="form" value="{{ $form->id }}">
-                                                                        <input type="hidden" name="state" value="{{ $stateKey }}">
-                                                                        <input type="hidden" name="status" value="open">
-                                                                        <button type="submit" class="btn btn-xs btn-primary" {{ $rowQualityStatus === \App\LivePriceQualityStatus::STATUS_OPEN ? 'disabled' : '' }}>Open</button>
-                                                                    </form>
-                                                                    <form method="POST" action="{{ route('update.live.price.quality.status') }}" class="quality-status-form" style="display:inline;">
-                                                                        @csrf
-                                                                        <input type="hidden" name="name" value="{{ $riceModel->id }}">
-                                                                        <input type="hidden" name="form" value="{{ $form->id }}">
-                                                                        <input type="hidden" name="state" value="{{ $stateKey }}">
-                                                                        <input type="hidden" name="status" value="hold">
-                                                                        <button type="submit" class="btn btn-xs btn-danger" {{ $rowQualityStatus === \App\LivePriceQualityStatus::STATUS_HOLD ? 'disabled' : '' }}>Hold</button>
-                                                                    </form>
+                                                                <div class="quality-status-actions" style="margin-top:4px;display:flex;gap:4px;flex-wrap:wrap;">
+                                                                    <button type="button" class="btn btn-xs btn-primary quality-status-btn" data-status="open" {{ $rowQualityStatus === \App\LivePriceQualityStatus::STATUS_OPEN ? 'disabled' : '' }}>Open</button>
+                                                                    <button type="button" class="btn btn-xs btn-danger quality-status-btn" data-status="hold" {{ $rowQualityStatus === \App\LivePriceQualityStatus::STATUS_HOLD ? 'disabled' : '' }}>Hold</button>
                                                                 </div>
                                                             </td>
                                                             <td class="col-md-1">
@@ -371,9 +351,9 @@
                 formData.append('checked', checked ? 1 : 0);
                 formData.append('_token', $('meta[name="csrf-token"]').attr('content'));
 
-                // all inputs & selects in this row (skip per-quality Open/Hold forms)
-                $row.find('input, select').each(function () {
-                    if ($(this).closest('.quality-status-form').length) return;
+                // all inputs & selects in this row (skip quality status controls)
+                $row.find('input, select').not('.quality-status-cell input, .quality-status-cell select').each(function () {
+                    if ($(this).closest('.quality-status-cell').length) return;
                     let name = $(this).attr('name');
                     if (!name) return;
 
@@ -383,12 +363,6 @@
                         formData.append(name, $(this).val());
                     }
                 });
-
-                // Debug
-                // for (let pair of formData.entries()) {
-                //     console.log(pair[0] + ' => ' + pair[1]);
-                // }
-                
 
                 $.ajax({
                     url: window.route+'/live/prices/save/for/single',
@@ -400,6 +374,60 @@
                         alert("price updated");
                     },error: function(err){
                         alert('something went wrong')
+                    }
+                });
+            });
+
+            var QUALITY_STATUS_OPEN = {{ \App\LivePriceQualityStatus::STATUS_OPEN }};
+            var QUALITY_STATUS_HOLD = {{ \App\LivePriceQualityStatus::STATUS_HOLD }};
+
+            function applyQualityStatusUi($cell, statusCode, label) {
+                var isHold = parseInt(statusCode, 10) === QUALITY_STATUS_HOLD;
+                $cell.attr('data-status', statusCode);
+                $cell.closest('tr').toggleClass('warning', isHold);
+                $cell.find('.quality-status-label')
+                    .removeClass('label-success label-warning')
+                    .addClass(isHold ? 'label-warning' : 'label-success')
+                    .text(String(label || (isHold ? 'hold' : 'open')).toUpperCase());
+                $cell.find('.quality-status-btn[data-status="open"]').prop('disabled', !isHold);
+                $cell.find('.quality-status-btn[data-status="hold"]').prop('disabled', isHold);
+            }
+
+            $(document).on('click', '.quality-status-btn', function (e) {
+                e.preventDefault();
+                var $btn = $(this);
+                if ($btn.prop('disabled')) return;
+
+                var $cell = $btn.closest('.quality-status-cell');
+                var payload = {
+                    _token: $('meta[name="csrf-token"]').attr('content'),
+                    name: $cell.data('name'),
+                    form: $cell.data('form'),
+                    state: $cell.data('state'),
+                    status: $btn.data('status')
+                };
+
+                $cell.find('.quality-status-btn').prop('disabled', true);
+
+                $.ajax({
+                    url: @json(route('update.live.price.quality.status')),
+                    type: 'POST',
+                    data: payload,
+                    headers: { 'X-Requested-With': 'XMLHttpRequest' },
+                    success: function (res) {
+                        if (!res || !res.status) {
+                            alert((res && res.message) ? res.message : 'Unable to update status');
+                            applyQualityStatusUi($cell, $cell.attr('data-status'), $cell.find('.quality-status-label').text());
+                            return;
+                        }
+                        applyQualityStatusUi($cell, res.quality_status, res.quality_status_label);
+                    },
+                    error: function (xhr) {
+                        var msg = (xhr.responseJSON && xhr.responseJSON.message)
+                            ? xhr.responseJSON.message
+                            : 'Something went wrong';
+                        alert(msg);
+                        applyQualityStatusUi($cell, $cell.attr('data-status'), $cell.find('.quality-status-label').text());
                     }
                 });
             });

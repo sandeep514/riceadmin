@@ -809,6 +809,7 @@ class LivePricesController extends Controller
      */
     public function updateQualityStatus(Request $request)
     {
+        $wantsJson = $request->ajax() || $request->wantsJson();
         $statusKey = strtolower(trim((string) $request->input('status', '')));
         $map = [
             'open' => LivePriceQualityStatus::STATUS_OPEN,
@@ -816,6 +817,12 @@ class LivePricesController extends Controller
         ];
 
         if (! isset($map[$statusKey])) {
+            if ($wantsJson) {
+                return response()->json([
+                    'status' => false,
+                    'message' => 'Invalid quality status. Use open or hold.',
+                ], 422);
+            }
             Session::flash('error', 'Error|Invalid quality status. Use open or hold.');
             return back();
         }
@@ -825,12 +832,28 @@ class LivePricesController extends Controller
         $state = trim((string) $request->input('state', ''));
 
         if ($name < 1 || $form < 1 || $state === '') {
+            if ($wantsJson) {
+                return response()->json([
+                    'status' => false,
+                    'message' => 'Name, form and state are required.',
+                ], 422);
+            }
             Session::flash('error', 'Error|Name, form and state are required.');
             return back();
         }
 
-        LivePriceQualityStatus::upsertStatus($name, $form, $state, $map[$statusKey]);
+        $row = LivePriceQualityStatus::upsertStatus($name, $form, $state, $map[$statusKey]);
         Cache::increment('web:prices:version');
+
+        if ($wantsJson) {
+            return response()->json([
+                'status' => true,
+                'message' => 'Quality status set to '.ucfirst($statusKey).'.',
+                'quality_status' => (int) $row->status,
+                'quality_status_label' => LivePriceQualityStatus::labelFor((int) $row->status),
+                'is_on_hold' => LivePriceQualityStatus::isHold((int) $row->status),
+            ]);
+        }
 
         Session::flash(
             'success',
