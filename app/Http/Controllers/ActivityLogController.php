@@ -334,6 +334,36 @@ class ActivityLogController extends Controller
     }
 
     /**
+     * Queue one sample complete-profile reminder to info@sntcgroup.com (preview only).
+     */
+    public function sendIncompleteProfileReminderSample(Request $request)
+    {
+        $portalUrl = rtrim((string) env('FRONTEND_URL', 'https://sntcgroup.com'), '/');
+        $sampleTo = 'info@sntcgroup.com';
+
+        $queued = QueuedMail::send(
+            'mail.completeProfileReminder',
+            [
+                'userName' => 'Sample User',
+                'portalUrl' => $portalUrl,
+            ],
+            $sampleTo,
+            '[SAMPLE] Complete your SNTC profile',
+            'info@sntcgroup.com',
+            'SNTC Team - India',
+            'SNTC Info'
+        );
+
+        if ($queued) {
+            Session::flash('success', 'Success|Sample complete-profile reminder queued to '.$sampleTo.'.');
+        } else {
+            Session::flash('error', 'Error|Could not queue sample reminder to '.$sampleTo.'.');
+        }
+
+        return redirect()->route('activity.incomplete-profile-users');
+    }
+
+    /**
      * Web users who only completed OTP login (no personal/business profile, docs, or subscription).
      * Matches Web Users onboarding stage "otp".
      */

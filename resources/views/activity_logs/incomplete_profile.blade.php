@@ -54,21 +54,32 @@
                     <span class="info-box-icon bg-green"><i class="fa fa-paper-plane"></i></span>
                     <div class="info-box-content">
                         <span class="info-box-text">Reminder</span>
-                        <form
-                            method="POST"
-                            action="{{ route('activity.incomplete-profile-users.resend') }}"
-                            style="margin-top:8px;"
-                            onsubmit="return confirm('Send complete-profile reminder to {{ (int) $withEmailCount }} user(s) with email?');"
-                        >
-                            @csrf
-                            <button
-                                type="submit"
-                                class="btn btn-primary btn-sm"
-                                {{ (int) $withEmailCount < 1 ? 'disabled' : '' }}
+                        <div style="margin-top:8px;display:flex;flex-wrap:wrap;gap:6px;">
+                            <form
+                                method="POST"
+                                action="{{ route('activity.incomplete-profile-users.sample') }}"
+                                onsubmit="return confirm('Send a sample complete-profile reminder to info@sntcgroup.com?');"
                             >
-                                <i class="fa fa-refresh"></i> Re-send reminder
-                            </button>
-                        </form>
+                                @csrf
+                                <button type="submit" class="btn btn-default btn-sm">
+                                    <i class="fa fa-eye"></i> Sample mail to info@sntc
+                                </button>
+                            </form>
+                            <form
+                                method="POST"
+                                action="{{ route('activity.incomplete-profile-users.resend') }}"
+                                onsubmit="return confirm('Send complete-profile reminder to {{ (int) $withEmailCount }} user(s) with email?');"
+                            >
+                                @csrf
+                                <button
+                                    type="submit"
+                                    class="btn btn-primary btn-sm"
+                                    {{ (int) $withEmailCount < 1 ? 'disabled' : '' }}
+                                >
+                                    <i class="fa fa-refresh"></i> Re-send reminder
+                                </button>
+                            </form>
+                        </div>
                     </div>
                 </div>
             </div>

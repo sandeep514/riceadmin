@@ -40,19 +40,10 @@
     <link rel="stylesheet" href="{{ asset('css/custom.css?ref='.rand(1111,9999)) }}" />
 
     <link href="{{ asset('web/plugins/toastr/toastr.min.css') }}" rel="stylesheet">
-    <!-- Datatable -->
+    <!-- Datatable + export buttons (CSS only — JS is loaded in components/scripts) -->
     <link rel="stylesheet" href="{{ asset('web/bower_components/datatables.net-bs/css/dataTables.bootstrap.min.css') }}">
-    <link rel="stylesheet" href="https://cdn.datatables.net/1.10.22/css/jquery.dataTables.min.css">
-    <link rel="stylesheet" type="text/css" href="https://cdn.datatables.net/1.11.3/css/jquery.dataTables.min.css">
-    <link rel="stylesheet" href="https://cdn.datatables.net/buttons/1.0.3/css/buttons.dataTables.min.css">
-    <link rel="stylesheet" href="https://cdn.datatables.net/buttons/2.4.2/js/buttons.html5.min.js" />
-    <link rel="stylesheet" href="https://cdn.datatables.net/buttons/2.4.2/js/dataTables.buttons.min.js" />
-    <link rel="stylesheet" href="https://cdn.datatables.net/buttons/2.4.2/js/buttons.print.min.js" />
-    
-
-<link rel="stylesheet" href="https://cdn.datatables.net/2.0.2/css/dataTables.dataTables.css" />
-<link rel="stylesheet" href="https://cdn.datatables.net/buttons/3.0.1/css/buttons.dataTables.css" />
-<link rel="stylesheet" href="https://cdn.datatables.net/2.0.5/css/dataTables.dataTables.min.css" />
+    <link rel="stylesheet" href="https://cdn.datatables.net/1.13.6/css/jquery.dataTables.min.css">
+    <link rel="stylesheet" href="https://cdn.datatables.net/buttons/2.4.2/css/buttons.dataTables.min.css">
 
 
     

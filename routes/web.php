@@ -1178,6 +1178,7 @@ Route::group(['prefix'=>'administrator'], function(){
     Route::get('activity/expiring-users', ['as' => 'activity.expiring-users', 'uses' => 'ActivityLogController@expiringUsers']);
     Route::get('activity/incomplete-profile-users', ['as' => 'activity.incomplete-profile-users', 'uses' => 'ActivityLogController@incompleteProfileUsers']);
     Route::post('activity/incomplete-profile-users/resend', ['as' => 'activity.incomplete-profile-users.resend', 'uses' => 'ActivityLogController@resendIncompleteProfileReminders']);
+    Route::post('activity/incomplete-profile-users/sample', ['as' => 'activity.incomplete-profile-users.sample', 'uses' => 'ActivityLogController@sendIncompleteProfileReminderSample']);
 
 
 

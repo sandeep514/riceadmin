@@ -805,6 +805,7 @@
                 'activity.expiring-users',
                 'activity.incomplete-profile-users',
                 'activity.incomplete-profile-users.resend',
+                'activity.incomplete-profile-users.sample',
             ], true) ? 'active' : '' }}">
                 <a href="javascript:void(0)">
                     <i class="fa fa-history"></i>
