@@ -97,7 +97,7 @@ class PublicLivePriceController extends Controller
         $rows = LivePrice::query()
             ->with([
                 'name_rel:id,name,type,order,status',
-                'form_rel:id,form_name,type,order,status',
+                'form_rel:id,form_name,description,type,order,status',
             ])
             ->join('rice_names as rn', 'rn.id', '=', 'live_prices.name')
             ->join('rice_forms as rf', 'rf.id', '=', 'live_prices.form')
