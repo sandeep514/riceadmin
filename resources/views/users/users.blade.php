@@ -3,14 +3,17 @@
     <div class="content-wrapper">
         <!-- Content Header (Page header) -->
         <section class="content-header">
+            @php
+                $roleName = optional(\App\Role::find(request()->role))->role_name ?? ('Role '.request()->role);
+            @endphp
             <h1>
-                Total Users
+                {{ $roleName }} Users
                 <small>List</small>
             </h1>
             <ol class="breadcrumb">
                 <li><a href="javascript:void(0)"><i class="fa fa-dashboard"></i> Home</a></li>
-                <li><a href="{{ route('get.total.users') }}">Total Users</a></li>
-                <li class="active">List</li>
+                <li>User Management</li>
+                <li class="active">{{ $roleName }}</li>
             </ol>
         </section>
         <section class="content">
@@ -18,7 +21,7 @@
                 <div class="col-xs-12">
                     <div class="box">
                         <div class="box-header">
-                            <h3 class="box-title">List of vendor users</h3>
+                            <h3 class="box-title">List of {{ $roleName }} users</h3>
                         </div>
 
                         <!-- /.box-header -->
@@ -70,4 +73,3 @@
         </section>
     </div>
 @endsection
-@section('scripts')

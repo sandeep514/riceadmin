@@ -29,6 +29,12 @@ class Kernel extends ConsoleKernel
             ->dailyAt('19:00')
             ->timezone('Asia/Kolkata')
             ->withoutOverlapping();
+
+        // Plan about-to-expire reminders: exactly 7, 3 and 1 day(s) before expiry.
+        $schedule->command('mail:plan-about-to-expire')
+            ->dailyAt('10:00')
+            ->timezone('Asia/Kolkata')
+            ->withoutOverlapping();
     }
 
     /**

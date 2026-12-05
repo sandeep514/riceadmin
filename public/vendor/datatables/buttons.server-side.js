@@ -9,7 +9,9 @@
     }
 
     var _buildParams = function (dt, action, onlyVisibles) {
-        var params = dt.ajax.params();
+        var params = (dt.ajax && typeof dt.ajax.params === 'function')
+            ? (dt.ajax.params() || {})
+            : {};
         params.action = action;
         params._token = $('meta[name="csrf-token"]').attr('content');
 
@@ -96,19 +98,8 @@
         return url + '?' + $.param(params);
     };
 
-    DataTable.ext.buttons.excel = {
-        className: 'buttons-excel',
-
-        text: function (dt) {
-            return '<i class="fa fa-file-excel-o"></i> ' + dt.i18n('buttons.excel', 'Excel');
-        },
-
-        action: function (e, dt, button, config) {
-            var url = _buildUrl(dt, 'excel');
-            window.location = url;
-        }
-    };
-
+    // Do NOT overwrite html5 excel/csv/pdf/print — client-side tables (#example2)
+    // need those. Yajra "export" uses the post* buttons below instead.
     DataTable.ext.buttons.postExcel = {
         className: 'buttons-excel',
 
@@ -148,20 +139,7 @@
             return '<i class="fa fa-download"></i> ' + dt.i18n('buttons.export', 'Export') + '&nbsp;<span class="caret"/>';
         },
 
-        buttons: ['csv', 'excel', 'pdf']
-    };
-
-    DataTable.ext.buttons.csv = {
-        className: 'buttons-csv',
-
-        text: function (dt) {
-            return '<i class="fa fa-file-excel-o"></i> ' + dt.i18n('buttons.csv', 'CSV');
-        },
-
-        action: function (e, dt, button, config) {
-            var url = _buildUrl(dt, 'csv');
-            window.location = url;
-        }
+        buttons: ['postCsv', 'postExcel', 'postPdf']
     };
 
     DataTable.ext.buttons.postCsvVisibleColumns = {
@@ -194,19 +172,6 @@
         }
     };
 
-    DataTable.ext.buttons.pdf = {
-        className: 'buttons-pdf',
-
-        text: function (dt) {
-            return '<i class="fa fa-file-pdf-o"></i> ' + dt.i18n('buttons.pdf', 'PDF');
-        },
-
-        action: function (e, dt, button, config) {
-            var url = _buildUrl(dt, 'pdf');
-            window.location = url;
-        }
-    };
-
     DataTable.ext.buttons.postPdf = {
         className: 'buttons-pdf',
 
@@ -219,19 +184,6 @@
             var params = _buildParams(dt, 'pdf');
 
             _downloadFromUrl(url, params);
-        }
-    };
-
-    DataTable.ext.buttons.print = {
-        className: 'buttons-print',
-
-        text: function (dt) {
-            return  '<i class="fa fa-print"></i> ' + dt.i18n('buttons.print', 'Print');
-        },
-
-        action: function (e, dt, button, config) {
-            var url = _buildUrl(dt, 'print');
-            window.location = url;
         }
     };
 

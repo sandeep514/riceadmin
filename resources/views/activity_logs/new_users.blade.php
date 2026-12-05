@@ -16,6 +16,38 @@
 
     <section class="content">
         <div class="row">
+            <div class="col-md-4">
+                <div class="info-box">
+                    <span class="info-box-icon bg-green"><i class="fa fa-user-plus"></i></span>
+                    <div class="info-box-content">
+                        <span class="info-box-text">New users</span>
+                        <span class="info-box-number">{{ number_format($users->count()) }}</span>
+                        <span class="text-muted" style="font-size:12px;">Matched current filters</span>
+                    </div>
+                </div>
+            </div>
+            <div class="col-md-4">
+                <div class="info-box">
+                    <span class="info-box-icon bg-aqua"><i class="fa fa-envelope"></i></span>
+                    <div class="info-box-content">
+                        <span class="info-box-text">With email</span>
+                        <span class="info-box-number">{{ number_format($users->filter(fn ($u) => filled($u->email))->count()) }}</span>
+                    </div>
+                </div>
+            </div>
+            <div class="col-md-4">
+                <div class="info-box">
+                    <span class="info-box-icon bg-yellow"><i class="fa fa-globe"></i></span>
+                    <div class="info-box-content">
+                        <span class="info-box-text">Web / App</span>
+                        <span class="info-box-number" style="font-size:18px;">
+                            {{ $users->where('userType', 2)->count() }} / {{ $users->where('userType', 1)->count() }}
+                        </span>
+                    </div>
+                </div>
+            </div>
+        </div>
+        <div class="row">
             <div class="col-xs-12">
                 <div class="box">
                     <div class="box-header">

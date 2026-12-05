@@ -19,6 +19,38 @@
 
     <section class="content">
         <div class="row">
+            <div class="col-md-4">
+                <div class="info-box">
+                    <span class="info-box-icon bg-aqua"><i class="fa fa-users"></i></span>
+                    <div class="info-box-content">
+                        <span class="info-box-text">Recently active</span>
+                        <span class="info-box-number">{{ number_format($users->count()) }}</span>
+                        <span class="text-muted" style="font-size:12px;">
+                            Since {{ $from->timezone('Asia/Kolkata')->format('d M Y') }} IST
+                        </span>
+                    </div>
+                </div>
+            </div>
+            <div class="col-md-4">
+                <div class="info-box">
+                    <span class="info-box-icon bg-green"><i class="fa fa-globe"></i></span>
+                    <div class="info-box-content">
+                        <span class="info-box-text">Web users</span>
+                        <span class="info-box-number">{{ number_format($users->where('userType', 2)->count()) }}</span>
+                    </div>
+                </div>
+            </div>
+            <div class="col-md-4">
+                <div class="info-box">
+                    <span class="info-box-icon bg-yellow"><i class="fa fa-mobile"></i></span>
+                    <div class="info-box-content">
+                        <span class="info-box-text">App users</span>
+                        <span class="info-box-number">{{ number_format($users->where('userType', 1)->count()) }}</span>
+                    </div>
+                </div>
+            </div>
+        </div>
+        <div class="row">
             <div class="col-xs-12">
                 <div class="box">
                     <div class="box-header">

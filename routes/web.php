@@ -47,19 +47,20 @@ Route::group(['prefix'=>'administrator'], function(){
             //Users
             //Route::group(['module'=>'users','icon'=>'fa-users'], function(){
                 Route::get('get/new/vendor',['as'=>'get.new.vendors','uses'=>'UsersController@getVendors','action'=>'getVendors']);
-                Route::get('users/{role}',['as'=>'users','uses'=>'UsersController@index','action'=>'view']);
-                Route::get('users/{role}/create',['as'=>'create.user','uses'=>'UsersController@create','action'=>'create']);
-                Route::post('users/save/{role}',['as'=>'save.user','uses'=>'UsersController@save','action'=>'create']);
+                // Static user paths MUST be registered before users/{role}, or "view"/"edit" are swallowed as roles.
                 Route::post('users/reject',['as'=>'reject.user','uses'=>'UsersController@rejectUser']);
-                Route::get('users/view/{id}',['as'=>'view.user','uses'=>'UsersController@view','action'=>'view']);
-                Route::post('users/view/{userId}/interests', ['as' => 'save.user.interests', 'uses' => 'UsersController@saveUserInterests']);
-                Route::post('users/view/{userId}/interests/row/delete', ['as' => 'delete.user.interest.row', 'uses' => 'UsersController@deleteUserInterestRow']);
-                Route::post('users/view/{userId}/vendor-profile/recommended', ['as' => 'update.user.vendor.profile.recommended', 'uses' => 'UsersController@updateVendorProfileRecommended']);
-                Route::post('users/view/{userId}/business-details/recommended', ['as' => 'update.user.business.details.recommended', 'uses' => 'UsersController@updateBusinessDetailsRecommended']);
-                Route::post('users/delete-web/{id}', ['as' => 'delete.web.user.with.pin', 'uses' => 'UsersController@deleteWebUserWithPin', 'action' => 'delete']);
-                Route::get('users/edit/{id}/{role}',['as'=>'edit.user','uses'=>'UsersController@edit','action'=>'edit']);
-                Route::put('users/update/{id}/{role}',['as'=>'update.user','uses'=>'UsersController@update','action'=>'edit']);
-                Route::delete('users/delete/{id}/{role}',['as'=>'delete.user','uses'=>'UsersController@delete','action'=>'delete']);
+                Route::get('users/view/{id}',['as'=>'view.user','uses'=>'UsersController@view','action'=>'view'])->whereNumber('id');
+                Route::post('users/view/{userId}/interests', ['as' => 'save.user.interests', 'uses' => 'UsersController@saveUserInterests'])->whereNumber('userId');
+                Route::post('users/view/{userId}/interests/row/delete', ['as' => 'delete.user.interest.row', 'uses' => 'UsersController@deleteUserInterestRow'])->whereNumber('userId');
+                Route::post('users/view/{userId}/vendor-profile/recommended', ['as' => 'update.user.vendor.profile.recommended', 'uses' => 'UsersController@updateVendorProfileRecommended'])->whereNumber('userId');
+                Route::post('users/view/{userId}/business-details/recommended', ['as' => 'update.user.business.details.recommended', 'uses' => 'UsersController@updateBusinessDetailsRecommended'])->whereNumber('userId');
+                Route::post('users/delete-web/{id}', ['as' => 'delete.web.user.with.pin', 'uses' => 'UsersController@deleteWebUserWithPin', 'action' => 'delete'])->whereNumber('id');
+                Route::get('users/edit/{id}/{role}',['as'=>'edit.user','uses'=>'UsersController@edit','action'=>'edit'])->whereNumber('id')->whereNumber('role');
+                Route::put('users/update/{id}/{role}',['as'=>'update.user','uses'=>'UsersController@update','action'=>'edit'])->whereNumber('id')->whereNumber('role');
+                Route::delete('users/delete/{id}/{role}',['as'=>'delete.user','uses'=>'UsersController@delete','action'=>'delete'])->whereNumber('id')->whereNumber('role');
+                Route::post('users/save/{role}',['as'=>'save.user','uses'=>'UsersController@save','action'=>'create'])->whereNumber('role');
+                Route::get('users/{role}/create',['as'=>'create.user','uses'=>'UsersController@create','action'=>'create'])->whereNumber('role');
+                Route::get('users/{role}',['as'=>'users','uses'=>'UsersController@index','action'=>'view'])->whereNumber('role');
 
                 //Analyser (historical price viewer/downloader)
                 Route::get('analyser-accounts',['as'=>'analyser-accounts.index','uses'=>'AnalyserController@index','action'=>'view']);
@@ -1172,13 +1173,22 @@ Route::group(['prefix'=>'administrator'], function(){
 
     Route::get('activity/last-login-users', ['as' => 'activity.last-login-users', 'uses' => 'ActivityLogController@lastLoginUsers']);
     Route::get('activity/plan-page', ['as' => 'activity.plan-page', 'uses' => 'ActivityLogController@planPageUsers']);
+    Route::post('activity/plan-page/resend', ['as' => 'activity.plan-page.resend', 'uses' => 'ActivityLogController@sendPlanPageTrialReminders']);
+    Route::post('activity/plan-page/sample', ['as' => 'activity.plan-page.sample', 'uses' => 'ActivityLogController@sendPlanPageTrialReminderSample']);
     Route::get('activity/new-users', ['as' => 'activity.new-users', 'uses' => 'ActivityLogController@newUsers']);
     Route::get('activity/about-to-expire-users', ['as' => 'activity.about-to-expire-users', 'uses' => 'ActivityLogController@aboutToExpireUsers']);
+    Route::post('activity/about-to-expire-users/sample', ['as' => 'activity.about-to-expire-users.sample', 'uses' => 'ActivityLogController@sendAboutToExpireReminderSample']);
+    Route::post('activity/about-to-expire-users/run', ['as' => 'activity.about-to-expire-users.run', 'uses' => 'ActivityLogController@runAboutToExpireReminders']);
+    Route::post('activity/about-to-expire-users/resend', ['as' => 'activity.about-to-expire-users.resend', 'uses' => 'ActivityLogController@sendAboutToExpireReminders']);
     Route::get('activity/expired-users', ['as' => 'activity.expired-users', 'uses' => 'ActivityLogController@expiredUsers']);
+    Route::post('activity/expired-users/resend', ['as' => 'activity.expired-users.resend', 'uses' => 'ActivityLogController@sendExpiredPlanReminders']);
+    Route::post('activity/expired-users/sample', ['as' => 'activity.expired-users.sample', 'uses' => 'ActivityLogController@sendExpiredPlanReminderSample']);
     Route::get('activity/expiring-users', ['as' => 'activity.expiring-users', 'uses' => 'ActivityLogController@expiringUsers']);
     Route::get('activity/incomplete-profile-users', ['as' => 'activity.incomplete-profile-users', 'uses' => 'ActivityLogController@incompleteProfileUsers']);
     Route::post('activity/incomplete-profile-users/resend', ['as' => 'activity.incomplete-profile-users.resend', 'uses' => 'ActivityLogController@resendIncompleteProfileReminders']);
     Route::post('activity/incomplete-profile-users/sample', ['as' => 'activity.incomplete-profile-users.sample', 'uses' => 'ActivityLogController@sendIncompleteProfileReminderSample']);
+    Route::get('activity/trial-users', ['as' => 'activity.trial-users', 'uses' => 'ActivityLogController@trialUsers']);
+    Route::get('activity/subscribed-users', ['as' => 'activity.subscribed-users', 'uses' => 'ActivityLogController@subscribedUsers']);
 
 
 

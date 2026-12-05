@@ -6,6 +6,7 @@ use App\Category;
 use App\PlanPageVisit;
 use App\ProfileReminderCampaign;
 use App\Role;
+use App\Support\PlanAboutToExpireReminder;
 use App\Support\QueuedMail;
 use App\Support\WebUserReportQueries;
 use App\User;
@@ -90,39 +91,7 @@ class ActivityLogController extends Controller
 
         $users = collect();
         if (Schema::hasTable('plan_page_visits')) {
-            $latestVisit = PlanPageVisit::query()
-                ->select(
-                    'user_id',
-                    DB::raw('MAX(visited_at) as last_visited_at'),
-                    DB::raw('COUNT(*) as visit_count')
-                )
-                ->where('visited_at', '>=', $from)
-                ->groupBy('user_id');
-
-            $subscribedWebIds = WebUserSubscriptionModel::query()
-                ->select('user_id')
-                ->distinct();
-
-            $query = User::query()
-                ->joinSub($latestVisit, 'ppv', function ($join) {
-                    $join->on('users.id', '=', 'ppv.user_id');
-                })
-                // No web subscription AND no app plan/trial markers.
-                ->whereNotIn('users.id', $subscribedWebIds)
-                ->where(function ($q) {
-                    $q->whereNull('users.planId')
-                        ->orWhere('users.planId', '')
-                        ->orWhere('users.planId', 0);
-                })
-                ->where(function ($q) {
-                    $q->whereNull('users.transaction_id')
-                        ->orWhere('users.transaction_id', '');
-                })
-                ->whereNull('users.expired_on');
-
-            $this->applyClientUserScope($query, $source);
-
-            $users = $query
+            $users = $this->planPageUsersQuery($period, $source)
                 ->with($this->userListRelations())
                 ->orderByDesc('ppv.last_visited_at')
                 ->select('users.*', 'ppv.last_visited_at', 'ppv.visit_count')
@@ -130,6 +99,7 @@ class ActivityLogController extends Controller
                 ->get();
         }
 
+        $withEmailCount = $users->filter(fn ($u) => filled($u->email))->count();
         $periods = self::PERIOD_OPTIONS;
         $sources = self::SOURCE_OPTIONS;
 
@@ -139,8 +109,125 @@ class ActivityLogController extends Controller
             'periods',
             'source',
             'sources',
-            'from'
+            'from',
+            'withEmailCount'
         ));
+    }
+
+    /**
+     * Queue activate-free-trial reminders to plan-page users (no trial/paid yet).
+     */
+    public function sendPlanPageTrialReminders(Request $request)
+    {
+        $period = $this->normalizePeriod($request->input('period', '15d'));
+        $source = $this->normalizeSource($request->input('source', 'all'));
+
+        $emailed = 0;
+        if (Schema::hasTable('plan_page_visits')) {
+            $recipients = $this->planPageUsersQuery($period, $source)
+                ->whereNotNull('users.email')
+                ->where('users.email', '!=', '')
+                ->orderBy('users.id')
+                ->get(['users.id', 'users.name', 'users.email']);
+
+            foreach ($recipients as $user) {
+                if ($this->queueActivateFreeTrialMail(
+                    trim((string) $user->email),
+                    trim((string) ($user->name ?? '')) ?: 'User',
+                    false
+                )) {
+                    $emailed++;
+                }
+            }
+        }
+
+        Session::flash('success', 'Success|Activate free-trial reminder queued for '.$emailed.' user(s).');
+
+        return redirect()->route('activity.plan-page', [
+            'period' => $period,
+            'source' => $source,
+        ]);
+    }
+
+    /**
+     * Queue one sample activate-free-trial reminder to info@sntcgroup.com.
+     */
+    public function sendPlanPageTrialReminderSample(Request $request)
+    {
+        $sampleTo = 'info@sntcgroup.com';
+        $queued = $this->queueActivateFreeTrialMail($sampleTo, 'Sample User', true);
+
+        if ($queued) {
+            Session::flash('success', 'Success|Sample activate free-trial reminder queued to '.$sampleTo.'.');
+        } else {
+            Session::flash('error', 'Error|Could not queue sample activate free-trial reminder to '.$sampleTo.'.');
+        }
+
+        return redirect()->route('activity.plan-page', $request->only(['period', 'source']));
+    }
+
+    private function queueActivateFreeTrialMail(string $email, string $name, bool $sample): bool
+    {
+        if ($email === '' || ! filter_var($email, FILTER_VALIDATE_EMAIL)) {
+            return false;
+        }
+
+        $subject = 'Activate Your Free Trial – Explore the SNTC Rice Sourcing Platform';
+        if ($sample) {
+            $subject = '[SAMPLE] '.$subject;
+        }
+
+        return QueuedMail::send(
+            'mail.activateFreeTrialReminder',
+            [
+                'userName' => $name,
+                'portalUrl' => rtrim((string) env('FRONTEND_URL', 'https://sntcgroup.com'), '/'),
+            ],
+            $email,
+            $subject,
+            'info@sntcgroup.com',
+            'Team SNTC',
+            $sample ? 'SNTC Info' : $name
+        );
+    }
+
+    private function planPageUsersQuery(string $period, string $source): Builder
+    {
+        $from = $this->periodStart($period);
+
+        $latestVisit = PlanPageVisit::query()
+            ->select(
+                'user_id',
+                DB::raw('MAX(visited_at) as last_visited_at'),
+                DB::raw('COUNT(*) as visit_count')
+            )
+            ->where('visited_at', '>=', $from)
+            ->groupBy('user_id');
+
+        $subscribedWebIds = WebUserSubscriptionModel::query()
+            ->select('user_id')
+            ->distinct();
+
+        $query = User::query()
+            ->joinSub($latestVisit, 'ppv', function ($join) {
+                $join->on('users.id', '=', 'ppv.user_id');
+            })
+            // No web subscription AND no app plan/trial markers.
+            ->whereNotIn('users.id', $subscribedWebIds)
+            ->where(function ($q) {
+                $q->whereNull('users.planId')
+                    ->orWhere('users.planId', '')
+                    ->orWhere('users.planId', 0);
+            })
+            ->where(function ($q) {
+                $q->whereNull('users.transaction_id')
+                    ->orWhere('users.transaction_id', '');
+            })
+            ->whereNull('users.expired_on');
+
+        $this->applyClientUserScope($query, $source);
+
+        return $query;
     }
 
     /**
@@ -179,7 +266,7 @@ class ActivityLogController extends Controller
     {
         $source = $this->normalizeSource($request->input('source', 'all'));
         $window = (int) $request->input('window', 15);
-        if (! in_array($window, [7, 15, 30], true)) {
+        if (! in_array($window, [1, 3, 7, 15, 30], true)) {
             $window = 15;
         }
 
@@ -212,6 +299,17 @@ class ActivityLogController extends Controller
                 ->orderByRaw('DATE(COALESCE(wus.period_end, users.expired_on)) ASC');
         }
 
+        $totalCount = (clone $query)->count();
+        $withEmailCount = (clone $query)
+            ->whereNotNull('users.email')
+            ->where('users.email', '!=', '')
+            ->count();
+
+        $dueReminderCounts = [];
+        if ($tab === 'about') {
+            $dueReminderCounts = PlanAboutToExpireReminder::countDueToday($today);
+        }
+
         $users = $query
             ->with($this->userListRelations())
             ->limit(2000)
@@ -219,6 +317,8 @@ class ActivityLogController extends Controller
 
         $sources = self::SOURCE_OPTIONS;
         $windows = [
+            1 => 'Next 1 day',
+            3 => 'Next 3 days',
             7 => 'Next 7 days',
             15 => 'Next 15 days',
             30 => 'Next 30 days',
@@ -236,8 +336,220 @@ class ActivityLogController extends Controller
             'windows',
             'today',
             'until',
-            'formRoute'
+            'formRoute',
+            'totalCount',
+            'withEmailCount',
+            'dueReminderCounts'
         ));
+    }
+
+    /**
+     * Queue one sample about-to-expire reminder (7/3/1 days) to info@sntcgroup.com.
+     */
+    public function sendAboutToExpireReminderSample(Request $request)
+    {
+        $daysLeft = (int) $request->input('days', 7);
+        if (! in_array($daysLeft, PlanAboutToExpireReminder::DAYS, true)) {
+            $daysLeft = 7;
+        }
+
+        $sampleTo = 'info@sntcgroup.com';
+        $queued = PlanAboutToExpireReminder::queueMail($sampleTo, 'Sample User', $daysLeft, true);
+
+        if ($queued) {
+            Session::flash(
+                'success',
+                'Success|Sample '.$daysLeft.'-day about-to-expire reminder queued to '.$sampleTo.'.'
+            );
+        } else {
+            Session::flash('error', 'Error|Could not queue sample about-to-expire reminder to '.$sampleTo.'.');
+        }
+
+        return redirect()->route('activity.about-to-expire-users', $request->only(['source', 'window']));
+    }
+
+    /**
+     * Manually run today's 7/3/1-day about-to-expire reminder job.
+     */
+    public function runAboutToExpireReminders(Request $request)
+    {
+        $result = PlanAboutToExpireReminder::sendDueReminders();
+
+        Session::flash(
+            'success',
+            'Success|About-to-expire reminders queued: '.$result['emailed']
+            .' (7d: '.$result['by_days'][7]
+            .', 3d: '.$result['by_days'][3]
+            .', 1d: '.$result['by_days'][1]
+            .'; skipped '.$result['skipped'].').'
+        );
+
+        return redirect()->route('activity.about-to-expire-users', $request->only(['source', 'window']));
+    }
+
+    /**
+     * Queue about-to-expire reminder to users in the selected source + window (admin send).
+     */
+    public function sendAboutToExpireReminders(Request $request)
+    {
+        $source = $this->normalizeSource($request->input('source', 'all'));
+        $window = (int) $request->input('window', 15);
+        if (! in_array($window, [1, 3, 7, 15, 30], true)) {
+            $window = 15;
+        }
+
+        $today = Carbon::now('Asia/Kolkata')->startOfDay();
+        $until = $today->copy()->addDays($window)->endOfDay();
+
+        $latestSub = WebUserSubscriptionModel::query()
+            ->select('user_id', DB::raw('MAX(period_end) as period_end'))
+            ->groupBy('user_id');
+
+        $query = User::query()
+            ->leftJoinSub($latestSub, 'wus', function ($join) {
+                $join->on('users.id', '=', 'wus.user_id');
+            })
+            ->select(
+                'users.id',
+                'users.name',
+                'users.email',
+                DB::raw('COALESCE(wus.period_end, users.expired_on) as effective_expiry')
+            )
+            ->whereRaw('COALESCE(wus.period_end, users.expired_on) IS NOT NULL')
+            ->whereRaw('DATE(COALESCE(wus.period_end, users.expired_on)) >= ?', [$today->format('Y-m-d')])
+            ->whereRaw('DATE(COALESCE(wus.period_end, users.expired_on)) <= ?', [$until->format('Y-m-d')])
+            ->whereNotNull('users.email')
+            ->where('users.email', '!=', '');
+
+        $this->applyClientUserScope($query, $source);
+
+        $recipients = $query->orderBy('users.id')->get();
+        $emailed = 0;
+
+        foreach ($recipients as $user) {
+            $email = trim((string) $user->email);
+            $name = trim((string) ($user->name ?? '')) ?: 'User';
+            if ($email === '' || ! filter_var($email, FILTER_VALIDATE_EMAIL)) {
+                continue;
+            }
+
+            $expiry = $user->effective_expiry
+                ? Carbon::parse($user->effective_expiry, 'Asia/Kolkata')->startOfDay()
+                : null;
+            $daysLeft = $expiry ? max(1, (int) $today->diffInDays($expiry, false)) : 7;
+
+            if (PlanAboutToExpireReminder::queueMail($email, $name, $daysLeft, false)) {
+                $emailed++;
+            }
+        }
+
+        Session::flash(
+            'success',
+            'Success|About-to-expire reminder queued for '.$emailed.' user(s) in next '.$window.' day(s).'
+        );
+
+        return redirect()->route('activity.about-to-expire-users', [
+            'source' => $source,
+            'window' => $window,
+        ]);
+    }
+
+    /**
+     * Queue the expired-plan reminder to subscribed users whose plan has ended.
+     */
+    public function sendExpiredPlanReminders(Request $request)
+    {
+        $source = $this->normalizeSource($request->input('source', 'all'));
+        $recipients = $this->expiredSubscribedUsersQuery($source)
+            ->whereNotNull('users.email')
+            ->where('users.email', '!=', '')
+            ->orderBy('users.id')
+            ->get(['users.id', 'users.name', 'users.email']);
+
+        $emailed = $this->queuePlanExpiredMails($recipients);
+
+        Session::flash(
+            'success',
+            'Success|Expired-plan reminder queued for '.$emailed.' user(s).'
+        );
+
+        return redirect()->route('activity.expired-users', ['source' => $source]);
+    }
+
+    /**
+     * Queue one sample expired-plan reminder to info@sntcgroup.com.
+     */
+    public function sendExpiredPlanReminderSample()
+    {
+        $sampleTo = 'info@sntcgroup.com';
+        $queued = $this->queuePlanExpiredMail($sampleTo, 'Sample User', true);
+
+        if ($queued) {
+            Session::flash('success', 'Success|Sample expired-plan reminder queued to '.$sampleTo.'.');
+        } else {
+            Session::flash('error', 'Error|Could not queue sample expired-plan reminder to '.$sampleTo.'.');
+        }
+
+        return redirect()->route('activity.expired-users');
+    }
+
+    private function queuePlanExpiredMails($recipients): int
+    {
+        $emailed = 0;
+        foreach ($recipients as $user) {
+            $email = trim((string) $user->email);
+            $name = trim((string) ($user->name ?? '')) ?: 'User';
+            if ($this->queuePlanExpiredMail($email, $name, false)) {
+                $emailed++;
+            }
+        }
+
+        return $emailed;
+    }
+
+    private function queuePlanExpiredMail(string $email, string $name, bool $sample): bool
+    {
+        if ($email === '' || ! filter_var($email, FILTER_VALIDATE_EMAIL)) {
+            return false;
+        }
+
+        $subject = 'Your SNTC subscription plan has expired';
+        if ($sample) {
+            $subject = '[SAMPLE] '.$subject;
+        }
+
+        return QueuedMail::send(
+            'mail.planExpiredReminder',
+            [
+                'userName' => $name,
+                'portalUrl' => rtrim((string) env('FRONTEND_URL', 'https://sntcgroup.com'), '/'),
+            ],
+            $email,
+            $subject,
+            'info@sntcgroup.com',
+            'Team SNTC',
+            $sample ? 'SNTC Info' : $name
+        );
+    }
+
+    private function expiredSubscribedUsersQuery(string $source): Builder
+    {
+        $today = Carbon::now('Asia/Kolkata')->startOfDay();
+
+        $latestSub = WebUserSubscriptionModel::query()
+            ->select('user_id', DB::raw('MAX(period_end) as period_end'))
+            ->groupBy('user_id');
+
+        $query = User::query()
+            ->leftJoinSub($latestSub, 'wus', function ($join) {
+                $join->on('users.id', '=', 'wus.user_id');
+            })
+            ->whereRaw('COALESCE(wus.period_end, users.expired_on) IS NOT NULL')
+            ->whereRaw('DATE(COALESCE(wus.period_end, users.expired_on)) < ?', [$today->format('Y-m-d')]);
+
+        $this->applyClientUserScope($query, $source);
+
+        return $query;
     }
 
     /**
@@ -303,7 +615,7 @@ class ActivityLogController extends Controller
                     'portalUrl' => $portalUrl,
                 ],
                 $email,
-                'Complete your SNTC profile',
+                'Complete your registration with SNTC — 30 days FREE trial',
                 'info@sntcgroup.com',
                 'SNTC Team - India',
                 $name
@@ -348,7 +660,7 @@ class ActivityLogController extends Controller
                 'portalUrl' => $portalUrl,
             ],
             $sampleTo,
-            '[SAMPLE] Complete your SNTC profile',
+            '[SAMPLE] Complete your registration with SNTC — 30 days FREE trial',
             'info@sntcgroup.com',
             'SNTC Team - India',
             'SNTC Info'
@@ -448,6 +760,142 @@ class ActivityLogController extends Controller
             'source',
             'sources'
         ));
+    }
+
+    /**
+     * Trial users log (web trial-only stage + app transaction_id=trial).
+     */
+    public function trialUsers(Request $request)
+    {
+        return $this->renderSubscriptionUsersLog($request, 'trial');
+    }
+
+    /**
+     * Subscribed / paid users log (web non-trial plan + app paid plan markers).
+     */
+    public function subscribedUsers(Request $request)
+    {
+        return $this->renderSubscriptionUsersLog($request, 'subscribed');
+    }
+
+    /**
+     * @param  'trial'|'subscribed'  $listType
+     */
+    private function renderSubscriptionUsersLog(Request $request, string $listType)
+    {
+        $source = $this->normalizeSource($request->input('source', 'all'));
+        $period = $this->normalizePeriod($request->input('period', '1y'));
+        $from = $this->periodStart($period);
+
+        $query = $listType === 'trial'
+            ? $this->trialUsersQuery($source)
+            : $this->subscribedUsersQuery($source);
+
+        // Limit noise to users who registered or whose latest plan touched this window.
+        $query->where(function ($q) use ($from) {
+            $q->where('users.created_at', '>=', $from)
+                ->orWhereHas('getWebUserSubscription', function ($sub) use ($from) {
+                    $sub->where('created_at', '>=', $from)
+                        ->orWhere('period_start', '>=', $from->format('Y-m-d'))
+                        ->orWhere('period_end', '>=', $from->format('Y-m-d'));
+                })
+                ->orWhere(function ($app) use ($from) {
+                    $app->where('users.userType', 1)
+                        ->whereNotNull('users.expired_on')
+                        ->where('users.expired_on', '>=', $from->format('Y-m-d'));
+                });
+        });
+
+        $users = $query
+            ->with(array_merge($this->userListRelations(), ['getWebUserSubscription']))
+            ->orderByDesc('users.id')
+            ->limit(2000)
+            ->get();
+
+        $sources = self::SOURCE_OPTIONS;
+        $periods = self::PERIOD_OPTIONS;
+        $formRoute = $listType === 'trial'
+            ? 'activity.trial-users'
+            : 'activity.subscribed-users';
+        $pageTitle = $listType === 'trial' ? 'Trial Users' : 'Subscribed Users';
+        $pageSmall = $listType === 'trial'
+            ? 'Users currently on trial (no paid plan)'
+            : 'Users with a paid / non-trial subscription';
+
+        return view('activity_logs.subscription_users', compact(
+            'users',
+            'listType',
+            'source',
+            'sources',
+            'period',
+            'periods',
+            'from',
+            'formRoute',
+            'pageTitle',
+            'pageSmall'
+        ));
+    }
+
+    private function trialUsersQuery(string $source): Builder
+    {
+        $query = User::query();
+        $this->applyClientUserScope($query, $source);
+
+        $query->where(function ($outer) {
+            $outer->where(function ($web) {
+                // Same as Web Users onboarding stage "trial".
+                $web->where('userType', 2)
+                    ->whereHas('getWebUserSubscription', function ($q) {
+                        $q->where('subscription_type', 'trial');
+                    })
+                    ->whereDoesntHave('getWebUserSubscription', function ($q) {
+                        $q->where(function ($inner) {
+                            $inner->whereNull('subscription_type')
+                                ->orWhere('subscription_type', '')
+                                ->orWhere('subscription_type', '!=', 'trial');
+                        });
+                    });
+            })->orWhere(function ($app) {
+                $app->where('userType', 1)
+                    ->where('transaction_id', 'trial');
+            });
+        });
+
+        return $query;
+    }
+
+    private function subscribedUsersQuery(string $source): Builder
+    {
+        $query = User::query();
+        $this->applyClientUserScope($query, $source);
+
+        $query->where(function ($outer) {
+            $outer->where(function ($web) {
+                // Same as Web Users onboarding stage "paid".
+                $web->where('userType', 2)
+                    ->whereHas('getWebUserSubscription', function ($q) {
+                        $q->where(function ($inner) {
+                            $inner->whereNull('subscription_type')
+                                ->orWhere('subscription_type', '')
+                                ->orWhere('subscription_type', '!=', 'trial');
+                        });
+                    });
+            })->orWhere(function ($app) {
+                $app->where('userType', 1)
+                    ->where(function ($q) {
+                        $q->whereNotNull('planId')
+                            ->where('planId', '!=', '')
+                            ->where('planId', '!=', 0);
+                    })
+                    ->where(function ($q) {
+                        $q->whereNull('transaction_id')
+                            ->orWhere('transaction_id', '')
+                            ->orWhere('transaction_id', '!=', 'trial');
+                    });
+            });
+        });
+
+        return $query;
     }
 
     /**

@@ -72,42 +72,42 @@
                            </span>
                     </a>
                     <ul class="treeview-menu">
-                        <li class="{{ (in_array($currentRoute, ['users','create.user','edit.user']) && request()->role == 2)?'active':'' }}"><a href="{{ route('users','2') }}"><i class="fa fa-circle-o"></i> Admin</a></li>
-                        <!-- <li class="{{ (in_array($currentRoute, ['users','create.user','edit.user']) && request()->role == 3)?'active':'' }}"><a href="{{ route('users','3') }}"><i class="fa fa-circle-o"></i> Employees</a></li> -->
-                        <li class="{{ (in_array($currentRoute, ['users','create.user','edit.user']) && request()->role == 4)?'active':'' }}"><a href="{{ route('users','4') }}"><i class="fa fa-circle-o"></i> Seller</a></li>
-                        <li class="{{ (in_array($currentRoute, ['users','create.user','edit.user']) && request()->role == 5)?'active':'' }}"><a href="{{ route('users','5') }}"><i class="fa fa-circle-o"></i> Buyer</a></li>
+                        <li class="{{ (in_array($currentRoute, ['users','create.user','edit.user'], true) && (string) request()->role === '2')?'active':'' }}"><a href="{{ route('users','2') }}"><i class="fa fa-circle-o"></i> Admin</a></li>
+                        <!-- <li class="{{ (in_array($currentRoute, ['users','create.user','edit.user'], true) && (string) request()->role === '3')?'active':'' }}"><a href="{{ route('users','3') }}"><i class="fa fa-circle-o"></i> Employees</a></li> -->
+                        <li class="{{ (in_array($currentRoute, ['users','create.user','edit.user'], true) && (string) request()->role === '4')?'active':'' }}"><a href="{{ route('users','4') }}"><i class="fa fa-circle-o"></i> Seller</a></li>
+                        <li class="{{ (in_array($currentRoute, ['users','create.user','edit.user'], true) && (string) request()->role === '5')?'active':'' }}"><a href="{{ route('users','5') }}"><i class="fa fa-circle-o"></i> Buyer</a></li>
 
-                        <li class="{{ (in_array($currentRoute, ['users','create.user','edit.user']) && request()->role == 8)?'active':'' }}">
+                        <li class="{{ (in_array($currentRoute, ['users','create.user','edit.user'], true) && (string) request()->role === '8')?'active':'' }}">
                             <a href="{{ route('users','8') }}"><i class="fa fa-circle-o"></i> Guest</a>
                         </li>
 
-                        <li class="{{ (in_array($currentRoute, ['users','create.user','edit.user']) && request()->role == 7)?'active':'' }}">
+                        <li class="{{ (in_array($currentRoute, ['users','create.user','edit.user'], true) && (string) request()->role === '6')?'active':'' }}">
                             <a href="{{ route('users','6') }}"><i class="fa fa-circle-o"></i> Supplier</a>
                         </li>
-                        <li class="{{ (in_array($currentRoute, ['users','create.user','edit.user']) && request()->role == 7)?'active':'' }}">
+                        <li class="{{ (in_array($currentRoute, ['users','create.user','edit.user'], true) && (string) request()->role === '7')?'active':'' }}">
                             <a href="{{ route('users','7') }}"><i class="fa fa-circle-o"></i> Broker</a>
                         </li>
 
-                        <li class="{{ (in_array($currentRoute, ['users','create.user','edit.user']) && request()->role == 6)?'active':'' }}">
+                        <li class="{{ (in_array($currentRoute, ['users','create.user','edit.user'], true) && (string) request()->role === '9')?'active':'' }}">
                             <a href="{{ route('users','9') }}"><i class="fa fa-circle-o"></i> Buyer & Seller</a>
                         </li>
-                        <li class="{{ (in_array($currentRoute, ['users','create.user','edit.user']) && request()->role == 6)?'active':'' }}">
+                        <li class="{{ (in_array($currentRoute, ['users','create.user','edit.user'], true) && (string) request()->role === '10')?'active':'' }}">
                             <a href="{{ route('users','10') }}"><i class="fa fa-circle-o"></i> Farmer</a>
                         </li>
-                        <li class="{{ (in_array($currentRoute, ['users','create.user','edit.user']) && request()->role == 6)?'active':'' }}">
+                        <li class="{{ (in_array($currentRoute, ['users','create.user','edit.user'], true) && (string) request()->role === '11')?'active':'' }}">
                             <a href="{{ route('users','11') }}"><i class="fa fa-circle-o"></i> Vendor</a>
                         </li>
-                        <li class="{{ (in_array($currentRoute, ['users','create.user','edit.user']) && request()->role == 6)?'active':'' }}">
+                        <li class="{{ (in_array($currentRoute, ['users','create.user','edit.user'], true) && (string) request()->role === '12')?'active':'' }}">
                             <a href="{{ route('users','12') }}"><i class="fa fa-circle-o"></i> Service Provider</a>
                         </li>
-                        <li class="{{ (in_array($currentRoute, ['analyser-accounts.index','analyser-accounts.create','analyser-accounts.edit']))?'active':'' }}">
+                        <li class="{{ (in_array($currentRoute, ['analyser-accounts.index','analyser-accounts.create','analyser-accounts.edit'], true))?'active':'' }}">
                             <a href="{{ route('analyser-accounts.index') }}"><i class="fa fa-circle-o"></i> Data Analyst</a>
                         </li>
-                        <li class="{{ (in_array($currentRoute, ['users','create.user','edit.user','get.new.vendors']) && request()->role == 6)?'active':'' }}">
+                        <li class="{{ $currentRoute === 'get.new.vendors' ? 'active' : '' }}">
                             <a href="{{ route('get.new.vendors') }}"><i class="fa fa-circle-o"></i> New Vendors</a>
                         </li>
 
-                        <li class="{{ (in_array($currentRoute, ['get.total.users']) && request()->role == 6)?'active':'' }}">
+                        <li class="{{ in_array($currentRoute, ['get.total.users', 'get.total.users.with.date.filter'], true) ? 'active' : '' }}">
                             <a href="{{ route('get.total.users') }}"><i class="fa fa-circle-o"></i> Total Users </a>
                         </li>
 
@@ -799,13 +799,22 @@
             <li class="treeview {{ in_array($currentRoute, [
                 'activity.last-login-users',
                 'activity.plan-page',
+                'activity.plan-page.resend',
+                'activity.plan-page.sample',
                 'activity.new-users',
                 'activity.about-to-expire-users',
+                'activity.about-to-expire-users.sample',
+                'activity.about-to-expire-users.run',
+                'activity.about-to-expire-users.resend',
                 'activity.expired-users',
+                'activity.expired-users.resend',
+                'activity.expired-users.sample',
                 'activity.expiring-users',
                 'activity.incomplete-profile-users',
                 'activity.incomplete-profile-users.resend',
                 'activity.incomplete-profile-users.sample',
+                'activity.trial-users',
+                'activity.subscribed-users',
             ], true) ? 'active' : '' }}">
                 <a href="javascript:void(0)">
                     <i class="fa fa-history"></i>
@@ -823,6 +832,12 @@
                     </li>
                     <li class="{{ $currentRoute === 'activity.new-users' ? 'active' : '' }}">
                         <a href="{{ route('activity.new-users') }}"><i class="fa fa-circle-o"></i> New Users</a>
+                    </li>
+                    <li class="{{ $currentRoute === 'activity.trial-users' ? 'active' : '' }}">
+                        <a href="{{ route('activity.trial-users') }}"><i class="fa fa-circle-o"></i> Trial Users</a>
+                    </li>
+                    <li class="{{ $currentRoute === 'activity.subscribed-users' ? 'active' : '' }}">
+                        <a href="{{ route('activity.subscribed-users') }}"><i class="fa fa-circle-o"></i> Subscribed Users</a>
                     </li>
                     <li class="{{ $currentRoute === 'activity.about-to-expire-users' ? 'active' : '' }}">
                         <a href="{{ route('activity.about-to-expire-users') }}"><i class="fa fa-circle-o"></i> About to Expire Users</a>

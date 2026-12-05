@@ -1819,7 +1819,7 @@ class PortalApiController extends Controller
         $limit = (int) ($request->input('limit', 100));
 
         $query = LivePriceEvent::query()
-            ->with(['qualityType:id,name', 'quality:id,name,type', 'qualityForm:id,form_name,type'])
+            ->with(['qualityType:id,name', 'quality:id,name,type', 'qualityForm:id,form_name,description,type'])
             ->where('status', 1)
             ->orderBy('event_date', 'desc')
             ->orderBy('id', 'desc');
@@ -1858,6 +1858,7 @@ class PortalApiController extends Controller
                 'quality_form' => $row->qualityForm ? [
                     'id' => $row->qualityForm->id,
                     'name' => $row->qualityForm->form_name,
+                    'description' => $row->qualityForm->description,
                     'type' => $row->qualityForm->type,
                 ] : null,
             ];

@@ -16,6 +16,68 @@
 
     <section class="content">
         <div class="row">
+            <div class="col-md-4">
+                <div class="info-box">
+                    <span class="info-box-icon bg-yellow"><i class="fa fa-credit-card"></i></span>
+                    <div class="info-box-content">
+                        <span class="info-box-text">Plan page (no buy/trial)</span>
+                        <span class="info-box-number">{{ number_format($users->count()) }}</span>
+                        <span class="text-muted" style="font-size:12px;">
+                            Since {{ $from->timezone('Asia/Kolkata')->format('d M Y') }} IST
+                        </span>
+                    </div>
+                </div>
+            </div>
+            <div class="col-md-4">
+                <div class="info-box">
+                    <span class="info-box-icon bg-aqua"><i class="fa fa-envelope"></i></span>
+                    <div class="info-box-content">
+                        <span class="info-box-text">With email</span>
+                        <span class="info-box-number">{{ number_format((int) ($withEmailCount ?? $users->filter(fn ($u) => filled($u->email))->count())) }}</span>
+                        <span class="text-muted" style="font-size:12px;">Can receive activate-trial mail</span>
+                    </div>
+                </div>
+            </div>
+            <div class="col-md-4">
+                <div class="info-box">
+                    <span class="info-box-icon bg-green"><i class="fa fa-paper-plane"></i></span>
+                    <div class="info-box-content">
+                        <span class="info-box-text">Activate free trial</span>
+                        <div style="margin-top:8px;display:flex;flex-wrap:wrap;gap:6px;">
+                            <form
+                                method="POST"
+                                action="{{ route('activity.plan-page.sample') }}"
+                                onsubmit="return confirm('Send a sample activate free-trial mail to info@sntcgroup.com?');"
+                            >
+                                @csrf
+                                <input type="hidden" name="period" value="{{ $period ?? '15d' }}">
+                                <input type="hidden" name="source" value="{{ $source ?? 'all' }}">
+                                <button type="submit" class="btn btn-default btn-sm">
+                                    <i class="fa fa-eye"></i> Sample to info@sntc
+                                </button>
+                            </form>
+                            <form
+                                method="POST"
+                                action="{{ route('activity.plan-page.resend') }}"
+                                onsubmit="return confirm('Send activate free-trial reminder to {{ (int) ($withEmailCount ?? 0) }} user(s) with email?');"
+                            >
+                                @csrf
+                                <input type="hidden" name="period" value="{{ $period ?? '15d' }}">
+                                <input type="hidden" name="source" value="{{ $source ?? 'all' }}">
+                                <button
+                                    type="submit"
+                                    class="btn btn-primary btn-sm"
+                                    {{ (int) ($withEmailCount ?? 0) < 1 ? 'disabled' : '' }}
+                                >
+                                    <i class="fa fa-envelope"></i> Send reminder
+                                </button>
+                            </form>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+        <div class="row">
             <div class="col-xs-12">
                 <div class="box">
                     <div class="box-header">
