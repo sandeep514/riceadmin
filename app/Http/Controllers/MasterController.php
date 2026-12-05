@@ -77,6 +77,31 @@ class MasterController extends Controller
 		return back();
 	}
 
+	public function updateRiceTypeDescription(Request $request)
+	{
+		$request->validate([
+			'id' => 'required|integer|exists:rice_forms,id',
+			'description' => 'nullable|string|max:5000',
+		]);
+
+		$riceForm = RiceForm::find($request->id);
+		if (! $riceForm) {
+			return response()->json(['status' => false, 'message' => 'Rice form not found.'], 404);
+		}
+
+		$description = $request->filled('description') ? trim((string) $request->description) : null;
+		$riceForm->update(['description' => $description === '' ? null : $description]);
+
+		$saved = $riceForm->fresh()->description;
+
+		return response()->json([
+			'status' => true,
+			'message' => 'Description updated.',
+			'description' => $saved,
+			'description_preview' => $saved ? \Illuminate\Support\Str::limit($saved, 80) : '—',
+		]);
+	}
+
 
 	public function createRiceType(Request $request){
 		if( !$request->has('riceType') || $request->riceType == null ){

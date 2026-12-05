@@ -1541,7 +1541,7 @@ class ApiController extends Controller
                     $data = LivePrice::query()
                         ->with([
                             'name_rel:id,name,type,order',
-                            'form_rel:id,form_name,description,type,order,status',
+                            'form_rel:id,form_name,type,order,status',
                         ])
                         ->whereIntegerInRaw('id', $latestIdList)
                         ->orderByDesc('updated_at')
@@ -2410,7 +2410,7 @@ class ApiController extends Controller
             $data = LivePrice::query()
                 ->with([
                     'name_rel:id,name,type,order',
-                    'form_rel:id,form_name,description,type,order,status',
+                    'form_rel:id,form_name,type,order,status',
                 ])
                 ->join('rice_names as rn', 'rn.id', '=', 'live_prices.name')
                 ->join('rice_forms as rf', 'rf.id', '=', 'live_prices.form')
@@ -2491,7 +2491,7 @@ class ApiController extends Controller
 
                 ->with([
                     'name_rel:id,name,order,type',
-                    'form_rel:id,form_name,description,order,type'
+                    'form_rel:id,form_name,order,type'
                 ])
                 ->get();
 
@@ -6316,7 +6316,7 @@ class ApiController extends Controller
         $riceNameType = $riceName->type;
 
         $riceQuality = RiceFormMilestone3::select(['id' , 'name', 'order'])->orderBy('order', 'ASC')->get();
-        $riceform = RiceForm::select(['id' , 'form_name', 'description', 'order'])->orderBy('order', 'ASC')->where('status' , 1)->where('type' , $riceNameType)->get();
+        $riceform = RiceForm::select(['id' , 'form_name', 'order'])->orderBy('order', 'ASC')->where('status' , 1)->where('type' , $riceNameType)->get();
 
         return response()->json(['status' => true, 'data' => $riceQuality , 'riceform' => $riceform]);
     }

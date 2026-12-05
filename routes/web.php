@@ -856,6 +856,7 @@ Route::group(['prefix'=>'administrator'], function(){
         Route::get('rice/type/change/status/{id}/{status}' , ['as' => 'master.change.rice.type.status' ,'uses' => 'MasterController@changeRiceTypeStatus' ] );
         Route::get('get/rice/type/{id}' ,       ['as' => 'master.get.rice.type'         ,'uses' => 'MasterController@getRiceTypeById'] );
         Route::POST('update/rice/type' ,        ['as' => 'master.update.rice.type'      ,'uses' => 'MasterController@updateRiceTypeById'] );
+        Route::post('update/rice/type/description', ['as' => 'master.update.rice.type.description', 'uses' => 'MasterController@updateRiceTypeDescription']);
 
         // rice Quality
         Route::get('list/rice/quality' ,            ['as' => 'master.list.rice.quality'     ,'uses' => 'MasterController@listRiceQuality' ] );

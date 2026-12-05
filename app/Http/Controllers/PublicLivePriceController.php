@@ -97,7 +97,7 @@ class PublicLivePriceController extends Controller
         $rows = LivePrice::query()
             ->with([
                 'name_rel:id,name,type,order,status',
-                'form_rel:id,form_name,description,type,order,status',
+                'form_rel:id,form_name,type,order,status',
             ])
             ->join('rice_names as rn', 'rn.id', '=', 'live_prices.name')
             ->join('rice_forms as rf', 'rf.id', '=', 'live_prices.form')
@@ -180,7 +180,6 @@ class PublicLivePriceController extends Controller
             $nested[$state][$riceType][$riceName][$formName] = [
                 'rice_name' => $riceName,
                 'form' => $formName,
-                'description' => $row->form_rel->description,
                 'crop_year' => $row->cropYear,
                 'min_price' => $row->min_price,
                 'max_price' => $row->max_price,
