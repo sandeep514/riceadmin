@@ -34,6 +34,7 @@
                                             <th style="text-align: center">Description </th>
                                             <th style="text-align: center">Attachment</th>
                                             <th style="text-align: center">Attachment2</th>
+                                            <th style="text-align: center">Video</th>
                                             <th style="text-align: center">Action</th>
                                         </tr>
                                     </thead>
@@ -50,6 +51,13 @@
                                                     <img src="{{ asset('uploads/gallery/'.$v->attachment2)  }}" style="width: 50px; height: 50px;" />
                                                 </td>
                                                 <td style="text-align: center">
+                                                    @if($v->video)
+                                                        <a href="{{ asset('uploads/gallery/'.$v->video) }}" target="_blank" class="btn btn-default btn-xs"><i class="fa fa-play-circle"></i> View</a>
+                                                    @else
+                                                        —
+                                                    @endif
+                                                </td>
+                                                <td style="text-align: center">
                                                     <a href="{{ route('gallery.delete' , [ 'id' => $v->id ] )}}" class="btn btn-danger">Delete</a>
                                                     <a href="{{ route('gallery.edit' , [ 'id' => $v->id ] )}}" class="btn btn-info">edit</a>
                                                 </td>
@@ -63,6 +71,7 @@
                                             <th style="text-align: center">Description</th>
                                             <th style="text-align: center">Attachment</th>
                                             <th style="text-align: center">Attachment2</th>
+                                            <th style="text-align: center">Video</th>
                                             <th style="text-align: center">Action</th>
                                         </tr>
                                     </tfoot>

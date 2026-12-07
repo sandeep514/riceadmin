@@ -75,6 +75,14 @@
                                      <option value="nonbasmati">Non Basmati</option>
                                  </select>
                             </div>
+                            <div class="form-group @error('video') has-error @enderror">
+                                <label for="video">Video (optional)</label>
+                                <input type="file" name="video" id="video" accept="video/mp4,video/quicktime,video/webm,video/x-msvideo,video/x-matroska,video/3gpp">
+                                <p class="help-block">mp4, mov, webm, avi, mkv, 3gp. Max 50 MB.</p>
+                                @error('video')
+                                    <span class="help-block text-danger" role="alert">{{ $message }}</span>
+                                @enderror
+                            </div>
                         </div>
 
                         <div class="col-md-7">

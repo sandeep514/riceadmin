@@ -27,6 +27,7 @@ class GalleryController extends Controller
 			'title' => 'required',
 			'desc' => 'required',
 			'file' => 'required|mimes:jpg,jpeg,png',
+			'video' => 'nullable|file|mimes:mp4,mov,webm,avi,mkv,3gp|max:51200',
 			'key' => 'required|array',
 			'value' => 'required|array',
 			'type' => 'required'
@@ -67,11 +68,14 @@ class GalleryController extends Controller
 							$filename2 = null;
 						}
 
+						$videoName = $this->storeVideo($request, $galleryCounter);
+
 						Gallery::create([
 							'title' => $request->title,
 							'description' => $request->desc,
 							'attachment' => $galleryCounter . '_' . $filename,
 							'attachment2' => $galleryCounter . '_' . $filename2,
+							'video' => $videoName,
 							'spec' => json_encode(array_combine($request->key, $request->value)),
 							'status' => 1,
 							'type' => $request->type,
@@ -111,6 +115,7 @@ class GalleryController extends Controller
 		$request->validate([
 			'title' => 'required',
 			'desc' => 'required',
+			'video' => 'nullable|file|mimes:mp4,mov,webm,avi,mkv,3gp|max:51200',
 			'key' => 'required|array',
 			'value' => 'required|array',
 			'type' => 'required'
@@ -127,6 +132,19 @@ class GalleryController extends Controller
 		$request['value'] = $requestedValue;
 
 		$gallery = Gallery::where('id', $request->id)->update(['title' => $request->title, 'description' => $request->desc, 'spec' => json_encode(array_combine($request->key, $request->value)), 'type' => $request->type, 'amount' => 0]);
+
+		// Optional video: upload replaces existing; "remove" clears it.
+		$existing = Gallery::find($request->id);
+		if ($existing) {
+			if ($request->hasFile('video')) {
+				$videoName = $this->storeVideo($request, $galleryCounter);
+				$this->deleteVideoFile($existing->video);
+				$existing->update(['video' => $videoName]);
+			} elseif ($request->boolean('remove_video')) {
+				$this->deleteVideoFile($existing->video);
+				$existing->update(['video' => null]);
+			}
+		}
 
 		if ($request->file) {
 
@@ -185,7 +203,31 @@ class GalleryController extends Controller
 	}
 	public function deleteGallery($galleryId)
 	{
-		Gallery::where('id', $galleryId)->delete();
+		$gallery = Gallery::find($galleryId);
+		if ($gallery) {
+			$this->deleteVideoFile($gallery->video);
+			$gallery->delete();
+		}
 		return back();
+	}
+
+	private function storeVideo(Request $request, $galleryCounter): ?string
+	{
+		if (! $request->hasFile('video')) {
+			return null;
+		}
+
+		$video = $request->file('video');
+		$name = $galleryCounter . '_video_' . preg_replace('/[^A-Za-z0-9._-]/', '_', $video->getClientOriginalName());
+		$video->move('uploads/gallery', $name);
+
+		return $name;
+	}
+
+	private function deleteVideoFile(?string $video): void
+	{
+		if ($video && is_file('uploads/gallery/' . $video)) {
+			@unlink('uploads/gallery/' . $video);
+		}
 	}
 }

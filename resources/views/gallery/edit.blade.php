@@ -78,6 +78,22 @@
                                      <option value="nonbasmati" {{ ($gallery->type == 'nonbasmati') ? 'selected' : '' }}>Non Basmati</option>
                                  </select>
                             </div>
+                            <div class="form-group @error('video') has-error @enderror">
+                                <label for="video">Video (optional)</label>
+                                @if($gallery->video)
+                                    <div style="margin-bottom:8px;">
+                                        <video src="{{ asset('uploads/gallery/'.$gallery->video) }}" controls preload="metadata" style="max-width:100%; max-height:200px;"></video>
+                                        <div class="checkbox">
+                                            <label><input type="checkbox" name="remove_video" value="1"> Remove current video</label>
+                                        </div>
+                                    </div>
+                                @endif
+                                <input type="file" name="video" id="video" accept="video/mp4,video/quicktime,video/webm,video/x-msvideo,video/x-matroska,video/3gpp">
+                                <p class="help-block">{{ $gallery->video ? 'Upload a new file to replace the current video. ' : '' }}mp4, mov, webm, avi, mkv, 3gp. Max 50 MB.</p>
+                                @error('video')
+                                    <span class="help-block text-danger" role="alert">{{ $message }}</span>
+                                @enderror
+                            </div>
                         </div>
 
                         <div class="col-md-7">
