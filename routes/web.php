@@ -38,7 +38,7 @@ Route::group(['prefix'=>'administrator'], function(){
             //gallery
             Route::get('gallery', ['as' => 'gallery', 'uses' => 'GalleryController@index']);
             Route::get('gallery/create',['as'=>'gallery.create','uses'=>'GalleryController@Create']);
-            Route::delete('gallery/delete/{id}',['as'=>'gallery.delete','uses'=>'GalleryController@deleteGallery']);
+            Route::match(['get', 'delete'], 'gallery/delete/{id}', ['as' => 'gallery.delete', 'uses' => 'GalleryController@deleteGallery']);
             Route::post('gallery/save', ['as' => 'save.gallery', 'uses' => 'GalleryController@save']);
             Route::get('gallery/edit/{id}' , ['as' => 'gallery.edit' , 'uses' => 'GalleryController@editGallery']);
             Route::POST('gallery/update' , ['as' => 'gallery.update' , 'uses' => 'GalleryController@galleryUpdate']);

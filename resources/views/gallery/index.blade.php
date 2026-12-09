@@ -58,7 +58,7 @@
                                                     @endif
                                                 </td>
                                                 <td style="text-align: center">
-                                                    <a href="{{ route('gallery.delete' , [ 'id' => $v->id ] )}}" class="btn btn-danger">Delete</a>
+                                                    <a href="{{ route('gallery.delete' , [ 'id' => $v->id ] )}}" class="btn btn-danger" onclick="return confirm('Delete this gallery item?')">Delete</a>
                                                     <a href="{{ route('gallery.edit' , [ 'id' => $v->id ] )}}" class="btn btn-info">edit</a>
                                                 </td>
                                             </tr>
