@@ -27,6 +27,9 @@ class GalleryController extends Controller
 			'title' => 'required',
 			'desc' => 'required',
 			'file' => 'required|mimes:jpg,jpeg,png',
+			'file3' => 'nullable|mimes:jpg,jpeg,png',
+			'file4' => 'nullable|mimes:jpg,jpeg,png',
+			'file5' => 'nullable|mimes:jpg,jpeg,png',
 			'video' => 'nullable|file|mimes:mp4,mov,webm,avi,mkv,3gp|max:51200',
 			'key' => 'required|array',
 			'value' => 'required|array',
@@ -69,12 +72,19 @@ class GalleryController extends Controller
 						}
 
 						$videoName = $this->storeVideo($request, $galleryCounter);
+						$extraImages = $this->storeExtraGalleryImages($request, $galleryCounter);
+						if ($extraImages === false) {
+							return back()->withErrors(['error' => "File type not allowed ...! only jpg , jpeg, png is allowed."]);
+						}
 
 						Gallery::create([
 							'title' => $request->title,
 							'description' => $request->desc,
 							'attachment' => $galleryCounter . '_' . $filename,
-							'attachment2' => $galleryCounter . '_' . $filename2,
+							'attachment2' => $filename2 ? $galleryCounter . '_' . $filename2 : null,
+							'attachment3' => $extraImages['attachment3'],
+							'attachment4' => $extraImages['attachment4'],
+							'attachment5' => $extraImages['attachment5'],
 							'video' => $videoName,
 							'spec' => json_encode(array_combine($request->key, $request->value)),
 							'status' => 1,
@@ -115,6 +125,11 @@ class GalleryController extends Controller
 		$request->validate([
 			'title' => 'required',
 			'desc' => 'required',
+			'file' => 'nullable|mimes:jpg,jpeg,png',
+			'file2' => 'nullable|mimes:jpg,jpeg,png',
+			'file3' => 'nullable|mimes:jpg,jpeg,png',
+			'file4' => 'nullable|mimes:jpg,jpeg,png',
+			'file5' => 'nullable|mimes:jpg,jpeg,png',
 			'video' => 'nullable|file|mimes:mp4,mov,webm,avi,mkv,3gp|max:51200',
 			'key' => 'required|array',
 			'value' => 'required|array',
@@ -146,52 +161,24 @@ class GalleryController extends Controller
 			}
 		}
 
-		if ($request->file) {
-
-			$file = $request->file('file');
-			$filename = $file->getClientOriginalName();
-			$fileextension = $file->getClientOriginalExtension();
-
-			if ($fileextension == "png" || $fileextension == "jpg" || $fileextension == "jpeg" ||  $fileextension == "JPG" ||  $fileextension == "JPEG") {
-
-				if ($request->key != null && $request->value != null) {
-					if (count($request->key) == count($request->value)) {
-						
-						$destinationPath = 'uploads/gallery';
-						$file->move($destinationPath, $galleryCounter . '_' . $filename);
-
-						$gallery = Gallery::where('id', $request->id)->update(['attachment' => $galleryCounter . '_' . $filename]);
-						return back();
-					} else {
-						return back()->withErrors(['error' => 'field must be same and valid.']);
-					}
-				} else {
-					return back()->withErrors(['error' => 'field must be same and valid.']);
-				}
-			} else {
+		$imageUpdates = [];
+		foreach ([
+			'file' => 'attachment',
+			'file2' => 'attachment2',
+			'file3' => 'attachment3',
+			'file4' => 'attachment4',
+			'file5' => 'attachment5',
+		] as $input => $column) {
+			$stored = $this->storeOptionalGalleryImage($request, $input, $galleryCounter);
+			if ($stored === false) {
 				return back()->withErrors(['error' => "File type not allowed ...! only jpg , jpeg, png is allowed."]);
 			}
-		}
-		if ($request->has('file2')) {
-			if ($request->has('file2')) {
-				$file2 = $request->file('file2');
-				$filename2 = $file2->getClientOriginalName();
-
-				$fileextension2 = $file2->getClientOriginalExtension();
-
-				if ($fileextension2 == "png" || $fileextension2 == "jpg" || $fileextension2 == "jpeg" ||  $fileextension == "JPG" ||  $fileextension == "JPEG") {
-					
-					$destinationPath2 = 'uploads/gallery';
-					$file2->move($destinationPath2, $galleryCounter . '_' . $filename2);
-
-					$gallery = Gallery::where('id', $request->id)->update(['attachment2' => $galleryCounter . '_' . $filename2]);
-					return back();
-				} else {
-					return back()->withErrors(['error' => "File type not allowed ...! only jpg , jpeg, png is allowed."]);
-				}
-			} else {
-				$filename2 = null;
+			if ($stored !== null) {
+				$imageUpdates[$column] = $stored;
 			}
+		}
+		if ($imageUpdates) {
+			Gallery::where('id', $request->id)->update($imageUpdates);
 		}
 
 		return back()->with('message', 'Update successfully');
@@ -209,6 +196,45 @@ class GalleryController extends Controller
 			$gallery->delete();
 		}
 		return back();
+	}
+
+	/**
+	 * @return array{attachment3: ?string, attachment4: ?string, attachment5: ?string}|false
+	 */
+	private function storeExtraGalleryImages(Request $request, string $galleryCounter)
+	{
+		$stored = [];
+		foreach (['file3' => 'attachment3', 'file4' => 'attachment4', 'file5' => 'attachment5'] as $input => $column) {
+			$image = $this->storeOptionalGalleryImage($request, $input, $galleryCounter);
+			if ($image === false) {
+				return false;
+			}
+			$stored[$column] = $image;
+		}
+
+		return $stored;
+	}
+
+	/**
+	 * @return string|null|false stored filename, null when empty, false when the type is not allowed
+	 */
+	private function storeOptionalGalleryImage(Request $request, string $input, string $galleryCounter)
+	{
+		if (! $request->hasFile($input)) {
+			return null;
+		}
+
+		$file = $request->file($input);
+		$extension = strtolower((string) $file->getClientOriginalExtension());
+		if (! in_array($extension, ['jpg', 'jpeg', 'png'], true)) {
+			return false;
+		}
+
+		$safeName = preg_replace('/[^A-Za-z0-9._-]/', '_', $file->getClientOriginalName());
+		$stored = $galleryCounter . '_' . $input . '_' . $safeName;
+		$file->move('uploads/gallery', $stored);
+
+		return $stored;
 	}
 
 	private function storeVideo(Request $request, $galleryCounter): ?string

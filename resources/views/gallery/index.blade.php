@@ -34,6 +34,9 @@
                                             <th style="text-align: center">Description </th>
                                             <th style="text-align: center">Attachment</th>
                                             <th style="text-align: center">Attachment2</th>
+                                            <th style="text-align: center">Image 3</th>
+                                            <th style="text-align: center">Image 4</th>
+                                            <th style="text-align: center">Image 5</th>
                                             <th style="text-align: center">Video</th>
                                             <th style="text-align: center">Action</th>
                                         </tr>
@@ -50,6 +53,15 @@
                                                 <td style="text-align: center">
                                                     <img src="{{ asset('uploads/gallery/'.$v->attachment2)  }}" style="width: 50px; height: 50px;" />
                                                 </td>
+                                                @foreach(['attachment3', 'attachment4', 'attachment5'] as $imageColumn)
+                                                    <td style="text-align: center">
+                                                        @if(!empty($v->$imageColumn))
+                                                            <img src="{{ asset('uploads/gallery/'.$v->$imageColumn) }}" style="width: 50px; height: 50px;" />
+                                                        @else
+                                                            —
+                                                        @endif
+                                                    </td>
+                                                @endforeach
                                                 <td style="text-align: center">
                                                     @if($v->video)
                                                         <a href="{{ asset('uploads/gallery/'.$v->video) }}" target="_blank" class="btn btn-default btn-xs"><i class="fa fa-play-circle"></i> View</a>
@@ -71,6 +83,9 @@
                                             <th style="text-align: center">Description</th>
                                             <th style="text-align: center">Attachment</th>
                                             <th style="text-align: center">Attachment2</th>
+                                            <th style="text-align: center">Image 3</th>
+                                            <th style="text-align: center">Image 4</th>
+                                            <th style="text-align: center">Image 5</th>
                                             <th style="text-align: center">Video</th>
                                             <th style="text-align: center">Action</th>
                                         </tr>

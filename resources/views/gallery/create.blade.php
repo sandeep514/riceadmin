@@ -110,6 +110,19 @@
                                     @enderror
                                 </div>
                             </div>
+                            <div class="row">
+                                @foreach([3 => 'Image 3', 4 => 'Image 4', 5 => 'Image 5'] as $number => $label)
+                                    <div class="col-md-4">
+                                        <div class="form-group @error('file'.$number) has-error @enderror">
+                                            <label for="file{{ $number }}">{{ $label }} (optional)</label>
+                                            <input type="file" name="file{{ $number }}" id="file{{ $number }}" class="form-control" accept="image/jpeg,image/png">
+                                            @error('file'.$number)
+                                                <span class="help-block text-danger" role="alert">{{ $message }}</span>
+                                            @enderror
+                                        </div>
+                                    </div>
+                                @endforeach
+                            </div>
 
                             <div class="row specifications">
                                 
