@@ -174,6 +174,9 @@ class GalleryController extends Controller
 				return back()->withErrors(['error' => "File type not allowed ...! only jpg , jpeg, png is allowed."]);
 			}
 			if ($stored !== null) {
+				if ($existing && ! empty($existing->$column) && $existing->$column !== $stored) {
+					$this->deleteGalleryFile($existing->$column);
+				}
 				$imageUpdates[$column] = $stored;
 			}
 		}
@@ -192,10 +195,42 @@ class GalleryController extends Controller
 	{
 		$gallery = Gallery::find($galleryId);
 		if ($gallery) {
+			foreach (['attachment', 'attachment2', 'attachment3', 'attachment4', 'attachment5'] as $column) {
+				$this->deleteGalleryFile($gallery->$column);
+			}
 			$this->deleteVideoFile($gallery->video);
 			$gallery->delete();
 		}
 		return back();
+	}
+
+	public function deleteGalleryImage(Request $request)
+	{
+		$column = (string) $request->input('column');
+		$optional = ['attachment2', 'attachment3', 'attachment4', 'attachment5'];
+		if (! in_array($column, $optional, true)) {
+			return back()->withErrors(['error' => 'The first image is required and cannot be deleted.']);
+		}
+
+		$gallery = Gallery::find($request->id);
+		if (! $gallery || empty($gallery->$column)) {
+			return back()->withErrors(['error' => 'Image not found.']);
+		}
+
+		$remaining = 0;
+		foreach (array_merge(['attachment'], $optional) as $imageColumn) {
+			if ($imageColumn !== $column && ! empty($gallery->$imageColumn)) {
+				$remaining++;
+			}
+		}
+		if ($remaining < 1) {
+			return back()->withErrors(['error' => 'At least one gallery image is required.']);
+		}
+
+		$this->deleteGalleryFile($gallery->$column);
+		$gallery->update([$column => null]);
+
+		return back()->with('message', 'Image deleted');
 	}
 
 	/**
@@ -250,10 +285,21 @@ class GalleryController extends Controller
 		return $name;
 	}
 
+	private function deleteGalleryFile(?string $filename): void
+	{
+		$filename = basename((string) $filename);
+		if ($filename === '' || $filename === '.' || $filename === '..') {
+			return;
+		}
+
+		$path = 'uploads/gallery/' . $filename;
+		if (is_file($path)) {
+			@unlink($path);
+		}
+	}
+
 	private function deleteVideoFile(?string $video): void
 	{
-		if ($video && is_file('uploads/gallery/' . $video)) {
-			@unlink('uploads/gallery/' . $video);
-		}
+		$this->deleteGalleryFile($video);
 	}
 }

@@ -42,6 +42,7 @@ Route::group(['prefix'=>'administrator'], function(){
             Route::post('gallery/save', ['as' => 'save.gallery', 'uses' => 'GalleryController@save']);
             Route::get('gallery/edit/{id}' , ['as' => 'gallery.edit' , 'uses' => 'GalleryController@editGallery']);
             Route::POST('gallery/update' , ['as' => 'gallery.update' , 'uses' => 'GalleryController@galleryUpdate']);
+            Route::post('gallery/image/delete', ['as' => 'gallery.image.delete', 'uses' => 'GalleryController@deleteGalleryImage']);
             
 
             //Users

@@ -130,16 +130,18 @@
                                                 {{ $message }}
                                             </span>
                                         @enderror
-                                        <div class="attachmentImmage">
-                                            <ul>
-                                                <li>
-                                                    <img src="{{ asset('uploads/gallery/'.$gallery->attachment2) }}" style="width: 100px">
-                                                </li>
-                                                <!--<li>-->
-                                                <!--    <button class="btn btn-danger btn-sm" style="width: 100px">Delete</button>-->
-                                                <!--</li>-->
-                                            </ul>    
-                                        </div>
+                                        @if(!empty($gallery->attachment2))
+                                            <div class="attachmentImmage">
+                                                <ul>
+                                                    <li>
+                                                        <img src="{{ asset('uploads/gallery/'.$gallery->attachment2) }}" style="width: 100px">
+                                                    </li>
+                                                    <li style="margin-top:6px;">
+                                                        <button type="submit" form="delete-gallery-image" name="column" value="attachment2" class="btn btn-danger btn-sm" onclick="return confirm('Delete this image?')">Delete</button>
+                                                    </li>
+                                                </ul>
+                                            </div>
+                                        @endif
                                     </div>
                                   
                                     
@@ -158,6 +160,9 @@
                                             @if(!empty($gallery->$column))
                                                 <div class="attachmentImmage" style="margin-top: 8px;">
                                                     <img src="{{ asset('uploads/gallery/'.$gallery->$column) }}" style="width: 100px">
+                                                    <div style="margin-top:6px;">
+                                                        <button type="submit" form="delete-gallery-image" name="column" value="{{ $column }}" class="btn btn-danger btn-sm" onclick="return confirm('Delete this image?')">Delete</button>
+                                                    </div>
                                                 </div>
                                             @endif
                                         </div>
@@ -284,6 +289,10 @@
                                 </div>
                             </div>
                         {!! Form::close() !!}
+                        <form id="delete-gallery-image" method="POST" action="{{ route('gallery.image.delete') }}" style="display:none;">
+                            @csrf
+                            <input type="hidden" name="id" value="{{ $gallery->id }}">
+                        </form>
                     </div>
 
                     <!-- /.box -->
