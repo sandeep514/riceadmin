@@ -207,9 +207,9 @@ class GalleryController extends Controller
 	public function deleteGalleryImage(Request $request)
 	{
 		$column = (string) $request->input('column');
-		$optional = ['attachment2', 'attachment3', 'attachment4', 'attachment5'];
-		if (! in_array($column, $optional, true)) {
-			return back()->withErrors(['error' => 'The first image is required and cannot be deleted.']);
+		$imageColumns = ['attachment', 'attachment2', 'attachment3', 'attachment4', 'attachment5'];
+		if (! in_array($column, $imageColumns, true)) {
+			return back()->withErrors(['error' => 'Image not found.']);
 		}
 
 		$gallery = Gallery::find($request->id);
@@ -218,13 +218,13 @@ class GalleryController extends Controller
 		}
 
 		$remaining = 0;
-		foreach (array_merge(['attachment'], $optional) as $imageColumn) {
+		foreach ($imageColumns as $imageColumn) {
 			if ($imageColumn !== $column && ! empty($gallery->$imageColumn)) {
 				$remaining++;
 			}
 		}
 		if ($remaining < 1) {
-			return back()->withErrors(['error' => 'At least one gallery image is required.']);
+			return back()->withErrors(['error' => 'One image is required.']);
 		}
 
 		$this->deleteGalleryFile($gallery->$column);

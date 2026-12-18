@@ -97,6 +97,15 @@
                         </div>
 
                         <div class="col-md-7">
+                            @php
+                                $galleryImageColumns = ['attachment', 'attachment2', 'attachment3', 'attachment4', 'attachment5'];
+                                $galleryImageCount = 0;
+                                foreach ($galleryImageColumns as $galleryImageColumn) {
+                                    if (! empty($gallery->$galleryImageColumn)) {
+                                        $galleryImageCount++;
+                                    }
+                                }
+                            @endphp
                             <div class="row">
                                 <div class="col-md-6">
                                     <div class="form-group col-md-3 @error('file') has-error @enderror" style="padding: 0">
@@ -107,16 +116,18 @@
                                                 {{ $message }}
                                             </span>
                                         @enderror
-                                        <div class="attachmentImmage">
-                                            <ul>
-                                                <li>
-                                                    <img src="{{ asset('uploads/gallery/'.$gallery->attachment) }}" style="width: 100px">
-                                                </li>
-                                                <!--<li>-->
-                                                <!--    <button class="btn btn-danger btn-sm" style="width: 100px">Delete</button>-->
-                                                <!--</li>-->
-                                            </ul>    
-                                        </div>
+                                        @if(!empty($gallery->attachment))
+                                            <div class="attachmentImmage">
+                                                <ul>
+                                                    <li>
+                                                        <img src="{{ asset('uploads/gallery/'.$gallery->attachment) }}" style="width: 100px">
+                                                    </li>
+                                                    <li style="margin-top:6px;">
+                                                        @include('gallery._delete_image', ['column' => 'attachment', 'galleryImageCount' => $galleryImageCount])
+                                                    </li>
+                                                </ul>
+                                            </div>
+                                        @endif
                                         
                                         
                                     </div>
@@ -137,7 +148,7 @@
                                                         <img src="{{ asset('uploads/gallery/'.$gallery->attachment2) }}" style="width: 100px">
                                                     </li>
                                                     <li style="margin-top:6px;">
-                                                        <button type="submit" form="delete-gallery-image" name="column" value="attachment2" class="btn btn-danger btn-sm" onclick="return confirm('Delete this image?')">Delete</button>
+                                                        @include('gallery._delete_image', ['column' => 'attachment2', 'galleryImageCount' => $galleryImageCount])
                                                     </li>
                                                 </ul>
                                             </div>
@@ -161,7 +172,7 @@
                                                 <div class="attachmentImmage" style="margin-top: 8px;">
                                                     <img src="{{ asset('uploads/gallery/'.$gallery->$column) }}" style="width: 100px">
                                                     <div style="margin-top:6px;">
-                                                        <button type="submit" form="delete-gallery-image" name="column" value="{{ $column }}" class="btn btn-danger btn-sm" onclick="return confirm('Delete this image?')">Delete</button>
+                                                        @include('gallery._delete_image', ['column' => $column, 'galleryImageCount' => $galleryImageCount])
                                                     </div>
                                                 </div>
                                             @endif
@@ -304,6 +315,7 @@
 @section('scripts')
     <script type="text/javascript">
         $(document).ready(function(){
+            $('.gallery-delete-tip').tooltip();
             $('.addNew').click(function(){
                 var row = '<div class="addedRow"><div class="col-md-5"> <div class="form-group "> {!! Form::label("key","Key*") !!} {!! Form::text("key[]",null,["class"=>"form-control","id"=>"key" ,"placeholder"=>"Due Days"]) !!} @error("key") <span class="help-block text-danger" role="alert"> {{ $message }} </span> @enderror </div> </div> <div class="col-md-6"> <div class="form-group "> {!! Form::label("value","Value*") !!} {!! Form::text("value[]",null,["class"=>"form-control","id"=>"value","placeholder"=>"Due Days"]) !!} @error("value") <span class="help-block text-danger" role="alert"> {{ $message }} </span> @enderror </div> </div> <div class="col-md-1 pd-0" > <button class="subold btn btn-danger">-</button> </div></div>';
 
