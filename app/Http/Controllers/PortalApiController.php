@@ -648,7 +648,7 @@ class PortalApiController extends Controller
     public function loginUser(Request $request)
     {
         $validator = \Validator::make($request->all(), [
-            'mobile' => 'required|regex:/^[0-9]{10}$/'
+            'mobile' => ['required', $this->portalMobileOrEmailRule()],
         ]);
 
         if ($validator->fails()) {
@@ -659,34 +659,17 @@ class PortalApiController extends Controller
             ], 422);
         }
         if ($request->has('mobile') ) {
-            $mobile = $request->mobile;
-            // ✅ Ensure we're finding/creating the correct user with proper scoping
-            $user = User::where(['mobile' => $mobile, 'userType' => 2, 'user_from' => 'web'])->first();
+            $mobile = trim((string) $request->mobile);
             $Newotp = rand(1000, 9999);
+            $user = $this->findOrCreatePortalOtpUser($mobile, $Newotp);
 
-            if (!$user) {
-                // ✅ Create new user if not found
-                $user = User::create(['mobile' => $mobile, 'otp' => $Newotp, 'userType' => 2, 'user_from' => 'web']);
-            } else {
-                // ✅ Update OTP for existing user (only updates the specific user found)
-                $user->update(['otp' => $Newotp]);
-            }
-
-            $message = "Your OTP to access the SNTC Rice Sourcing Portal is $Newotp. Please do not share this OTP with anyone. - SNTC AGRO TECHNOLOGY";
-
-            $url = "http://www.truebulksms.biz/api.php?username=rijulbajaj&password=158190&sender=SNTCAL&sendto="
-                  . $mobile
-                  . "&message=" . urlencode($message)
-                  . "&PEID=1701172916686910712&templateid=1777179577026239243";
             if ($user) {
-                OtpSms::send($url, $mobile, $user);
-                $userResponse = $user->toArray();
+                $otpSent = $this->sendPortalOtp($user, $Newotp, $mobile);
+                $userResponse = $user->fresh()->toArray();
                 unset($userResponse['otp']);
                 return response()->json([
                     'status' => true,
-                    'message' => OtpSms::canSend($mobile, $user)
-                        ? 'OTP sent successfully'
-                        : 'OTP generated. SMS is available for Indian numbers only.',
+                    'message' => $this->portalOtpSentMessage($mobile, $otpSent, false),
                     'data' => $userResponse
                 ], 200);
             } else {
@@ -700,7 +683,7 @@ class PortalApiController extends Controller
     public function verifyOTPAndLogin(Request $request)
     {
         $validator = \Validator::make($request->all(), [
-            'mobile' => 'required|regex:/^[0-9]{10}$/',
+            'mobile' => ['required', $this->portalMobileOrEmailRule()],
             'otp' => 'required'
         ]);
 
@@ -712,9 +695,12 @@ class PortalApiController extends Controller
             ], 422);
         }
         if ($request->has('mobile')) {
-            $mobile = $request->mobile;
+            $mobile = trim((string) $request->mobile);
             $otp = $request->otp;
-            $user = User::where(['mobile' => $mobile, 'otp' => $otp, 'userType' => 2])->first();
+            $user = $this->findPortalUserByIdentifier($mobile, false);
+            if ($user && (string) $user->otp !== (string) $otp) {
+                $user = null;
+            }
 
             if ($user) {
                 return $this->portalLoginSuccessResponse($user, $request, 'Success');
@@ -859,27 +845,21 @@ class PortalApiController extends Controller
 
     public function saveUser(Request $request)
     {
-        $mobile = $request['mobile'];
-        $Newotp = rand(1000, 9999);
-        $user = User::where(['mobile' => $mobile, 'userType' => 2,'user_from' => 'web'])->first();
-        if (!$user) {
-            $user = User::create(['mobile' => $mobile, 'otp' => $Newotp, 'userType' => 2,'user_from' => 'web']);
-        } else {
-            $user->update(['otp' => $Newotp]);
+        $mobile = trim((string) ($request['mobile'] ?? ''));
+        if ($mobile === '') {
+            return response()->json(['status' => false, 'message' => 'Required fields are missing'], 401);
+        }
+        if ($this->portalIdentifierLooksLikeEmail($mobile) && ! $this->portalIdentifierIsEmail($mobile)) {
+            return response()->json(['status' => false, 'message' => 'Enter a valid email address.'], 422);
         }
 
-        $message = "Your OTP to access the SNTC Rice Sourcing Portal is $Newotp. Please do not share this OTP with anyone. - SNTC AGRO TECHNOLOGY";
-        $url = "http://www.truebulksms.biz/api.php?username=rijulbajaj&password=158190&sender=SNTCAL&sendto="
-              . $mobile
-              . "&message=" . urlencode($message)
-              . "&PEID=1701172916686910712&templateid=1777179577026239243";
-        $smsSent = OtpSms::send($url, $mobile, $user);
+        $Newotp = rand(1000, 9999);
+        $user = $this->findOrCreatePortalOtpUser($mobile, $Newotp);
+        $otpSent = $this->sendPortalOtp($user, $Newotp, $mobile);
 
         return response()->json([
             'status' => true,
-            'message' => $smsSent
-                ? 'OTP sent successfully on ' . $mobile
-                : 'OTP generated. SMS is available for Indian numbers only.',
+            'message' => $this->portalOtpSentMessage($mobile, $otpSent, true),
             'data' => ['user_id' => $user->id],
             'isVerified' => ($user->is_INR_active == 1) ? true : false
         ], 200);
@@ -913,22 +893,18 @@ class PortalApiController extends Controller
             $user = User::where(['id' => $user_id]);
             if ($user->first()) {
                 $user->update(['otp' => $otp]);
-                $mobile = ($user->first()->mobile);
-
-                $message = "Your OTP to access the SNTC Rice Sourcing Portal is $otp. Please do not share this OTP with anyone. - SNTC AGRO TECHNOLOGY";
-
-                $url = "http://www.truebulksms.biz/api.php?username=rijulbajaj&password=158190&sender=SNTCAL&sendto="
-                      . $mobile
-                      . "&message=" . urlencode($message)
-                      . "&PEID=1701172916686910712&templateid=1777179577026239243";
                 $smsUser = $user->first();
-                $smsSent = OtpSms::send($url, $mobile, $smsUser);
+                $mobile = (string) $smsUser->mobile;
+                $otpDestination = $this->portalOtpEmailDestination($smsUser);
+                $otpSent = $this->sendPortalOtp($smsUser, (string) $otp, $otpDestination !== '' ? $otpDestination : $mobile);
 
                 return response()->json([
                     'status' => true,
-                    'message' => $smsSent
-                        ? 'OTP send successfully'
-                        : 'OTP generated. SMS is available for Indian numbers only.',
+                    'message' => $otpDestination !== ''
+                        ? ($otpSent ? 'OTP send successfully' : 'OTP generated. Email could not be sent.')
+                        : ($otpSent
+                            ? 'OTP send successfully'
+                            : 'OTP generated. SMS is available for Indian numbers only.'),
                 ], 200);
             } else {
                 return response()->json(['status' => false, 'message' => $mobile . ' not available in records'], 401);
@@ -3421,5 +3397,149 @@ class PortalApiController extends Controller
         }
 
         return [];
+    }
+
+    /**
+     * Portal OTP login accepts a 10-digit Indian mobile or an email in the same `mobile` key.
+     */
+    private function portalMobileOrEmailRule(): \Closure
+    {
+        return function ($attribute, $value, $fail) {
+            $value = trim((string) $value);
+            if ($this->portalIdentifierIsEmail($value) || preg_match('/^[0-9]{10}$/', $value)) {
+                return;
+            }
+            $fail('The mobile must be a 10 digit number or an email address.');
+        };
+    }
+
+    private function portalIdentifierLooksLikeEmail(string $identifier): bool
+    {
+        return str_contains($identifier, '@');
+    }
+
+    private function portalIdentifierIsEmail(string $identifier): bool
+    {
+        return filter_var($identifier, FILTER_VALIDATE_EMAIL) !== false;
+    }
+
+    private function findPortalUserByIdentifier(string $identifier, bool $webOnly = true): ?User
+    {
+        $query = User::query()->where('userType', 2);
+        if ($webOnly) {
+            $query->where('user_from', 'web');
+        }
+
+        if ($this->portalIdentifierIsEmail($identifier)) {
+            $email = strtolower($identifier);
+            $query->where(function ($q) use ($identifier, $email) {
+                $q->where('mobile', $identifier)
+                    ->orWhere('mobile', $email)
+                    ->orWhereRaw('LOWER(email) = ?', [$email]);
+            });
+        } else {
+            $query->where('mobile', $identifier);
+        }
+
+        return $query->orderBy('id')->first();
+    }
+
+    private function findOrCreatePortalOtpUser(string $identifier, $otp): User
+    {
+        $user = $this->findPortalUserByIdentifier($identifier, true);
+        $isEmail = $this->portalIdentifierIsEmail($identifier);
+        $email = $isEmail ? strtolower($identifier) : null;
+
+        if (! $user) {
+            $payload = [
+                'mobile' => $isEmail ? $email : $identifier,
+                'otp' => $otp,
+                'userType' => 2,
+                'user_from' => 'web',
+            ];
+            if ($email !== null) {
+                $payload['email'] = $email;
+            }
+
+            return User::create($payload);
+        }
+
+        $update = ['otp' => $otp];
+        if ($email !== null && trim((string) $user->email) === '') {
+            $update['email'] = $email;
+        }
+        $user->update($update);
+
+        return $user->fresh();
+    }
+
+    /**
+     * Email destination for OTP: stored mobile if it is an email, otherwise the user's email
+     * when the stored mobile is not an Indian number.
+     */
+    private function portalOtpEmailDestination(User $user): string
+    {
+        $mobile = trim((string) $user->mobile);
+        if ($this->portalIdentifierIsEmail($mobile)) {
+            return strtolower($mobile);
+        }
+
+        $email = trim((string) $user->email);
+        if ($email !== '' && $this->portalIdentifierIsEmail($email) && ! OtpSms::isIndianMobile($mobile)) {
+            return strtolower($email);
+        }
+
+        return '';
+    }
+
+    private function sendPortalOtp(User $user, string $otp, string $identifier): bool
+    {
+        $emailTo = '';
+        if ($this->portalIdentifierIsEmail($identifier)) {
+            $emailTo = strtolower($identifier);
+        } else {
+            $emailTo = $this->portalOtpEmailDestination($user);
+        }
+
+        if ($emailTo !== '') {
+            return (bool) MailController::generateMailForOTP(
+                $emailTo,
+                'no@replay.in',
+                'SNTC GROUP',
+                null,
+                'SNTC OTP Verification',
+                $otp
+            );
+        }
+
+        $mobile = trim((string) ($user->mobile ?: $identifier));
+        $message = "Your OTP to access the SNTC Rice Sourcing Portal is $otp. Please do not share this OTP with anyone. - SNTC AGRO TECHNOLOGY";
+        $url = "http://www.truebulksms.biz/api.php?username=rijulbajaj&password=158190&sender=SNTCAL&sendto="
+            . $mobile
+            . "&message=" . urlencode($message)
+            . "&PEID=1701172916686910712&templateid=1777179577026239243";
+
+        return OtpSms::send($url, $mobile, $user);
+    }
+
+    private function portalOtpSentMessage(string $identifier, bool $otpSent, bool $includeDestination): string
+    {
+        if ($this->portalIdentifierIsEmail($identifier)) {
+            if ($otpSent) {
+                return $includeDestination
+                    ? 'OTP sent successfully on ' . $identifier
+                    : 'OTP sent successfully';
+            }
+
+            return 'OTP generated. Email could not be sent.';
+        }
+
+        if ($otpSent) {
+            return $includeDestination
+                ? 'OTP sent successfully on ' . $identifier
+                : 'OTP sent successfully';
+        }
+
+        return 'OTP generated. SMS is available for Indian numbers only.';
     }
 }
