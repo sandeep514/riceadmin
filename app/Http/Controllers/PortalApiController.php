@@ -647,69 +647,61 @@ class PortalApiController extends Controller
 
     public function loginUser(Request $request)
     {
-        $validator = \Validator::make($request->all(), [
-            'mobile' => ['required', $this->portalMobileOrEmailRule()],
-        ]);
+        $identifier = $this->portalOtpIdentifierFromRequest($request);
+        if ($identifier === '') {
+            return response()->json(['status' => false, 'message' => 'Required fields are missing'], 401);
+        }
 
-        if ($validator->fails()) {
+        $validationError = $this->portalOtpIdentifierValidationError($request, $identifier);
+        if ($validationError !== null) {
             return response()->json([
                 'status' => false,
                 'message' => 'Validation Error',
-                'errors' => $validator->errors()
+                'errors' => $validationError
             ], 422);
         }
-        if ($request->has('mobile') ) {
-            $mobile = trim((string) $request->mobile);
-            $Newotp = rand(1000, 9999);
-            $user = $this->findOrCreatePortalOtpUser($mobile, $Newotp);
 
-            if ($user) {
-                $otpSent = $this->sendPortalOtp($user, $Newotp, $mobile);
-                $userResponse = $user->fresh()->toArray();
-                unset($userResponse['otp']);
-                return response()->json([
-                    'status' => true,
-                    'message' => $this->portalOtpSentMessage($mobile, $otpSent, false),
-                    'data' => $userResponse
-                ], 200);
-            } else {
-                return response()->json(['status' => false, 'message' => 'Wrong user credentials'], 401);
-            }
-        } else {
-            return response()->json(['status' => false, 'message' => 'Required fields are missing'], 401);
+        $Newotp = rand(1000, 9999);
+        $user = $this->findOrCreatePortalOtpUser($identifier, $Newotp);
+
+        if ($user) {
+            $otpSent = $this->sendPortalOtp($user, $Newotp, $identifier);
+            $userResponse = $user->fresh()->toArray();
+            unset($userResponse['otp']);
+            return response()->json([
+                'status' => true,
+                'message' => $this->portalOtpSentMessage($identifier, $otpSent, false),
+                'data' => $userResponse
+            ], 200);
         }
+
+        return response()->json(['status' => false, 'message' => 'Wrong user credentials'], 401);
     }
 
     public function verifyOTPAndLogin(Request $request)
     {
-        $validator = \Validator::make($request->all(), [
-            'mobile' => ['required', $this->portalMobileOrEmailRule()],
-            'otp' => 'required'
-        ]);
+        $identifier = $this->portalOtpIdentifierFromRequest($request);
+        $otp = $request->otp;
+        if ($identifier === '' || $otp === null || $otp === '') {
+            return response()->json(['status' => false, 'message' => 'Required fields are missing'], 401);
+        }
 
-        if ($validator->fails()) {
+        $validationError = $this->portalOtpIdentifierValidationError($request, $identifier);
+        if ($validationError !== null) {
             return response()->json([
                 'status' => false,
                 'message' => 'Validation Error',
-                'errors' => $validator->errors()
+                'errors' => $validationError
             ], 422);
         }
-        if ($request->has('mobile')) {
-            $mobile = trim((string) $request->mobile);
-            $otp = $request->otp;
-            $user = $this->findPortalUserByIdentifier($mobile, false);
-            if ($user && (string) $user->otp !== (string) $otp) {
-                $user = null;
-            }
 
-            if ($user) {
-                return $this->portalLoginSuccessResponse($user, $request, 'Success');
-            } else {
-                return response()->json(['status' => false, 'message' => 'Wrong user credentials'], 401);
-            }
-        } else {
-            return response()->json(['status' => false, 'message' => 'Required fields are missing'], 401);
+        $user = $this->findPortalUserForOtpLogin($identifier, (string) $otp, $request);
+
+        if ($user) {
+            return $this->portalLoginSuccessResponse($user, $request, 'Success');
         }
+
+        return response()->json(['status' => false, 'message' => 'Wrong user credentials'], 401);
     }
 
     /**
@@ -845,21 +837,26 @@ class PortalApiController extends Controller
 
     public function saveUser(Request $request)
     {
-        $mobile = trim((string) ($request['mobile'] ?? ''));
-        if ($mobile === '') {
+        $identifier = $this->portalOtpIdentifierFromRequest($request);
+        if ($identifier === '') {
             return response()->json(['status' => false, 'message' => 'Required fields are missing'], 401);
         }
-        if ($this->portalIdentifierLooksLikeEmail($mobile) && ! $this->portalIdentifierIsEmail($mobile)) {
+
+        $usesEmailKey = trim((string) $request->input('email', '')) !== '';
+        if ($usesEmailKey && ! $this->portalIdentifierIsEmail($identifier)) {
+            return response()->json(['status' => false, 'message' => 'Enter a valid email address.'], 422);
+        }
+        if (! $usesEmailKey && $this->portalIdentifierLooksLikeEmail($identifier) && ! $this->portalIdentifierIsEmail($identifier)) {
             return response()->json(['status' => false, 'message' => 'Enter a valid email address.'], 422);
         }
 
         $Newotp = rand(1000, 9999);
-        $user = $this->findOrCreatePortalOtpUser($mobile, $Newotp);
-        $otpSent = $this->sendPortalOtp($user, $Newotp, $mobile);
+        $user = $this->findOrCreatePortalOtpUser($identifier, $Newotp);
+        $otpSent = $this->sendPortalOtp($user, $Newotp, $identifier);
 
         return response()->json([
             'status' => true,
-            'message' => $this->portalOtpSentMessage($mobile, $otpSent, true),
+            'message' => $this->portalOtpSentMessage($identifier, $otpSent, true),
             'data' => ['user_id' => $user->id],
             'isVerified' => ($user->is_INR_active == 1) ? true : false
         ], 200);
@@ -892,10 +889,16 @@ class PortalApiController extends Controller
 
             $user = User::where(['id' => $user_id]);
             if ($user->first()) {
-                $user->update(['otp' => $otp]);
                 $smsUser = $user->first();
                 $mobile = (string) $smsUser->mobile;
                 $otpDestination = $this->portalOtpEmailDestination($smsUser);
+                $syncIdentifier = trim($mobile) !== '' ? trim($mobile) : trim((string) $smsUser->email);
+                if ($syncIdentifier !== '') {
+                    $this->syncPortalOtpForIdentifier($syncIdentifier, $otp);
+                } else {
+                    $smsUser->update(['otp' => $otp]);
+                }
+                $smsUser = $smsUser->fresh();
                 $otpSent = $this->sendPortalOtp($smsUser, (string) $otp, $otpDestination !== '' ? $otpDestination : $mobile);
 
                 return response()->json([
@@ -3400,17 +3403,38 @@ class PortalApiController extends Controller
     }
 
     /**
-     * Portal OTP login accepts a 10-digit Indian mobile or an email in the same `mobile` key.
+     * Email option uses `email`. Mobile option uses `mobile`.
+     * An email in `mobile` is still accepted for older clients.
      */
-    private function portalMobileOrEmailRule(): \Closure
+    private function portalOtpIdentifierFromRequest(Request $request): string
     {
-        return function ($attribute, $value, $fail) {
-            $value = trim((string) $value);
-            if ($this->portalIdentifierIsEmail($value) || preg_match('/^[0-9]{10}$/', $value)) {
-                return;
+        $email = trim((string) $request->input('email', ''));
+        if ($email !== '') {
+            return $email;
+        }
+
+        return trim((string) $request->input('mobile', ''));
+    }
+
+    /**
+     * @return array<string, array<int, string>>|null
+     */
+    private function portalOtpIdentifierValidationError(Request $request, string $identifier): ?array
+    {
+        $usesEmailKey = trim((string) $request->input('email', '')) !== '';
+        if ($usesEmailKey) {
+            if ($this->portalIdentifierIsEmail($identifier)) {
+                return null;
             }
-            $fail('The mobile must be a 10 digit number or an email address.');
-        };
+
+            return ['email' => ['Enter a valid email address.']];
+        }
+
+        if ($this->portalIdentifierIsEmail($identifier) || preg_match('/^[0-9]{10}$/', $identifier)) {
+            return null;
+        }
+
+        return ['mobile' => ['The mobile must be a 10 digit number or an email address.']];
     }
 
     private function portalIdentifierLooksLikeEmail(string $identifier): bool
@@ -3423,12 +3447,9 @@ class PortalApiController extends Controller
         return filter_var($identifier, FILTER_VALIDATE_EMAIL) !== false;
     }
 
-    private function findPortalUserByIdentifier(string $identifier, bool $webOnly = true): ?User
+    private function portalOtpUserQuery(string $identifier)
     {
         $query = User::query()->where('userType', 2);
-        if ($webOnly) {
-            $query->where('user_from', 'web');
-        }
 
         if ($this->portalIdentifierIsEmail($identifier)) {
             $email = strtolower($identifier);
@@ -3441,12 +3462,59 @@ class PortalApiController extends Controller
             $query->where('mobile', $identifier);
         }
 
+        return $query;
+    }
+
+    private function findPortalUserByIdentifier(string $identifier, bool $webOnly = true): ?User
+    {
+        $query = $this->portalOtpUserQuery($identifier);
+        if ($webOnly) {
+            $query->where('user_from', 'web');
+        }
+
         return $query->orderBy('id')->first();
+    }
+
+    /**
+     * Write the same OTP onto every portal row for this mobile/email so app and web login both work.
+     */
+    private function syncPortalOtpForIdentifier(string $identifier, $otp): void
+    {
+        $this->portalOtpUserQuery($identifier)->update(['otp' => $otp]);
+    }
+
+    private function findPortalUserForOtpLogin(string $identifier, string $otp, Request $request): ?User
+    {
+        $matches = $this->portalOtpUserQuery($identifier)
+            ->orderBy('id')
+            ->get()
+            ->filter(function (User $user) use ($otp) {
+                return (string) $user->otp === $otp;
+            })
+            ->values();
+
+        if ($matches->isEmpty()) {
+            return null;
+        }
+
+        $platform = $this->resolveLoginPlatform($request);
+        if ($platform === 'mobile') {
+            $preferred = $matches->first(function (User $user) {
+                return in_array(strtolower(trim((string) $user->user_from)), ['app', 'mobile', 'android', 'ios'], true);
+            });
+        } else {
+            $preferred = $matches->first(function (User $user) {
+                return strtolower(trim((string) $user->user_from)) === 'web';
+            });
+        }
+
+        return $preferred ?: $matches->first();
     }
 
     private function findOrCreatePortalOtpUser(string $identifier, $otp): User
     {
-        $user = $this->findPortalUserByIdentifier($identifier, true);
+        $user = $this->findPortalUserByIdentifier($identifier, true)
+            ?: $this->findPortalUserByIdentifier($identifier, false);
         $isEmail = $this->portalIdentifierIsEmail($identifier);
         $email = $isEmail ? strtolower($identifier) : null;
 
@@ -3461,14 +3529,16 @@ class PortalApiController extends Controller
                 $payload['email'] = $email;
             }
 
-            return User::create($payload);
+            $user = User::create($payload);
+        } else {
+            $update = ['otp' => $otp];
+            if ($email !== null && trim((string) $user->email) === '') {
+                $update['email'] = $email;
+            }
+            $user->update($update);
         }
 
-        $update = ['otp' => $otp];
-        if ($email !== null && trim((string) $user->email) === '') {
-            $update['email'] = $email;
-        }
-        $user->update($update);
+        $this->syncPortalOtpForIdentifier($identifier, $otp);
 
         return $user->fresh();
     }
