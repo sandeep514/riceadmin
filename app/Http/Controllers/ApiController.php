@@ -56,6 +56,7 @@ use Illuminate\Contracts\Validation\Validator as ValidatorContract;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Validation\Rule;
 use Illuminate\Support\Facades\Hash;
@@ -68,6 +69,8 @@ use App\Defaultvalue;
 use App\Vendorcategory;
 use App\Bid;
 use App\USDPlan;
+use App\WebPlanModel;
+use App\WebUserSubscriptionModel;
 use App\HotDealAccept;
 use App\HotDealNotification;
 use App\Http\Controllers\MailController;
@@ -3486,8 +3489,11 @@ class ApiController extends Controller
         }
 
         $otpSent = $this->sendAppSaveUserOtp($user, (string) $otp, $identifier);
+        if ($isEmailRegistration) {
+            $this->ensureAppUsdEmailTwoYearTrial($user->fresh());
+        }
 
-        return $this->appSaveUserSuccessResponse($user, $request, $otpSent, $identifier);
+        return $this->appSaveUserSuccessResponse($user->fresh(), $request, $otpSent, $identifier);
     }
 
     private function findAppUserByOtpIdentifier(string $identifier): ?User
@@ -3541,21 +3547,16 @@ class ApiController extends Controller
             || ($identifier !== null && filter_var($identifier, FILTER_VALIDATE_EMAIL) !== false)
             || ($email !== '' && $mobile === '' && ! $request->filled('username'));
 
-        $destination = $identifier ?: ($mobile !== '' ? $mobile : $email);
-        if ($destination === '') {
-            $destination = (string) ($userData->mobile ?: $userData->email);
-        }
-
-        $message = $otpSent
-            ? 'OTP sent successfully on '.$destination
-            : (filter_var($destination, FILTER_VALIDATE_EMAIL) !== false
-                ? 'OTP generated. Email could not be sent.'
-                : 'OTP generated. SMS is available for Indian numbers only.');
+        $planState = $this->resolveAppSaveUserPlanState($userData ?: $user);
 
         return response()->json([
             'error' => null,
             'status' => true,
-            'message' => $message,
+            'message' => 'Registered Successfully!',
+            'hasBasicDetails' => $this->appUserHasBasicDetails($userData ?: $user),
+            'hasActivePlan' => $planState['hasActivePlan'],
+            'hasTrialDone' => $planState['hasTrialDone'],
+            'planDetails' => $planState['planDetails'],
             'data' => $payload,
             'isVerified' => $isUsdRegistration
                 ? ((int) ($userData->is_usd_active ?? 0) === 1)
@@ -3569,9 +3570,192 @@ class ApiController extends Controller
             'error' => $message,
             'status' => false,
             'message' => $message,
+            'hasBasicDetails' => false,
+            'hasActivePlan' => false,
+            'hasTrialDone' => false,
+            'planDetails' => null,
             'data' => [],
             'isVerified' => false,
         ], $httpStatus);
+    }
+
+    private function appUserHasBasicDetails(?User $user): bool
+    {
+        if (! $user) {
+            return false;
+        }
+
+        $hasName = trim((string) ($user->name ?? '')) !== '';
+        $hasContact = trim((string) ($user->email ?? '')) !== ''
+            || trim((string) ($user->mobile ?? '')) !== '';
+
+        return $hasName && $hasContact;
+    }
+
+    private function ensureAppUsdEmailTwoYearTrial(?User $user): void
+    {
+        if (! $user) {
+            return;
+        }
+        if ((int) ($user->is_usd_active ?? 0) !== 1 || (int) ($user->is_INR_active ?? 0) === 1) {
+            return;
+        }
+
+        $periodEnd = Carbon::now()->addYears(2)->format('Y-m-d');
+        if (Schema::hasColumn('users', 'expired_on')) {
+            User::where('id', $user->id)->update(['expired_on' => $periodEnd]);
+        }
+        if (Schema::hasColumn('users', 'transaction_id')) {
+            User::where('id', $user->id)->update(['transaction_id' => 'trial']);
+        }
+
+        if (! Schema::hasTable('web_user_subscription')) {
+            return;
+        }
+
+        $today = Carbon::now()->format('Y-m-d');
+        $existing = WebUserSubscriptionModel::where('user_id', $user->id)
+            ->whereDate('period_end', '>=', $today)
+            ->where(function ($q) {
+                $q->where('status', 1)->orWhereNull('status');
+            });
+        if (Schema::hasColumn('web_user_subscription', 'subscription_of')) {
+            $existing->where(function ($q) {
+                $q->where('subscription_of', 'usd')
+                    ->orWhereNull('subscription_of')
+                    ->orWhere('subscription_of', '');
+            });
+        }
+        if ($existing->exists()) {
+            return;
+        }
+
+        $planId = $this->resolveAppUsdTwoYearPlanId();
+        $trialReference = 'usd_trial_'.$user->id.'_'.time();
+        $payload = [
+            'user_id' => $user->id,
+            'plan_id' => $planId,
+            'payment_id' => $trialReference,
+            'order_id' => $trialReference,
+            'period_start' => $today,
+            'period_end' => $periodEnd,
+            'subscription_type' => 'trial',
+            'status' => 1,
+        ];
+        if (Schema::hasColumn('web_user_subscription', 'subscription_of')) {
+            $payload['subscription_of'] = 'usd';
+        }
+        if (Schema::hasColumn('users', 'planId') && $planId > 0) {
+            User::where('id', $user->id)->update(['planId' => $planId]);
+        }
+
+        WebUserSubscriptionModel::create($payload);
+    }
+
+    private function resolveAppUsdTwoYearPlanId(): int
+    {
+        if (Schema::hasTable('web_plan') && Schema::hasColumn('web_plan', 'is_USD')) {
+            $webPlanId = WebPlanModel::query()
+                ->where('status', 1)
+                ->where('is_USD', 1)
+                ->orderByDesc('id')
+                ->value('id');
+            if ($webPlanId) {
+                return (int) $webPlanId;
+            }
+        }
+
+        if (Schema::hasTable('USDPlan')) {
+            $usdPlanId = USDPlan::query()
+                ->where('valid_months', 24)
+                ->orderByDesc('id')
+                ->value('id');
+            if ($usdPlanId) {
+                return (int) $usdPlanId;
+            }
+        }
+
+        return 0;
+    }
+
+    /**
+     * @return array{hasActivePlan:bool, hasTrialDone:bool, planDetails:?array}
+     */
+    private function resolveAppSaveUserPlanState(User $user): array
+    {
+        $today = Carbon::now()->format('Y-m-d');
+        $subscription = null;
+        $hasTrialDone = strtolower(trim((string) ($user->transaction_id ?? ''))) === 'trial';
+
+        if (Schema::hasTable('web_user_subscription')) {
+            $query = WebUserSubscriptionModel::where('user_id', $user->id)
+                ->whereDate('period_end', '>=', $today)
+                ->where(function ($q) {
+                    $q->where('status', 1)->orWhereNull('status');
+                })
+                ->orderByDesc('id');
+            $subscription = $query->first();
+
+            if (! $hasTrialDone) {
+                $hasTrialDone = WebUserSubscriptionModel::where('user_id', $user->id)
+                    ->where('subscription_type', 'trial')
+                    ->exists();
+            }
+        }
+
+        if ($subscription) {
+            $planId = (int) $subscription->plan_id;
+            return [
+                'hasActivePlan' => true,
+                'hasTrialDone' => $hasTrialDone,
+                'planDetails' => [
+                    'planId' => $planId,
+                    'planName' => $this->resolveAppPlanName($planId),
+                    'status' => (int) ($subscription->status ?? 1),
+                    'period_end' => $subscription->period_end,
+                    'subscription_of' => $subscription->subscription_of ?: (
+                        ((int) ($user->is_usd_active ?? 0) === 1 && (int) ($user->is_INR_active ?? 0) !== 1) ? 'usd' : 'inr'
+                    ),
+                ],
+            ];
+        }
+
+        $expiredOn = trim((string) ($user->expired_on ?? ''));
+        $hasActivePlan = $expiredOn !== '' && $expiredOn >= $today;
+        $planId = (int) ($user->planId ?? 0);
+
+        return [
+            'hasActivePlan' => $hasActivePlan,
+            'hasTrialDone' => $hasTrialDone,
+            'planDetails' => $hasActivePlan ? [
+                'planId' => $planId,
+                'planName' => $this->resolveAppPlanName($planId),
+                'status' => 1,
+                'period_end' => $expiredOn,
+                'subscription_of' => ((int) ($user->is_usd_active ?? 0) === 1 && (int) ($user->is_INR_active ?? 0) !== 1) ? 'usd' : 'inr',
+            ] : null,
+        ];
+    }
+
+    private function resolveAppPlanName(int $planId): ?string
+    {
+        if ($planId <= 0) {
+            return null;
+        }
+        if (Schema::hasTable('web_plan')) {
+            $title = WebPlanModel::where('id', $planId)->value('title');
+            if ($title) {
+                return (string) $title;
+            }
+        }
+        if (Schema::hasTable('USDPlan')) {
+            $name = USDPlan::where('id', $planId)->value('plan_name');
+            if ($name) {
+                return (string) $name;
+            }
+        }
+
+        return null;
     }
 
     /**
