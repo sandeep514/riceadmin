@@ -111,7 +111,7 @@ class SendDailyWebUserReportCommand extends Command
         $override = trim((string) $this->option('email'));
         $raw = $override !== ''
             ? $override
-            : (string) config('mail.daily_web_user_report_to', 'info@sntcgroup.com');
+            : (string) config('mail.daily_web_user_report_to', 'info@sntcgroup.com,rbajaj@sntcgroup.com');
 
         $emails = [];
         foreach (preg_split('/\s*,\s*/', $raw) ?: [] as $email) {

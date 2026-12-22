@@ -106,7 +106,7 @@ return [
     | (scheduled daily at 19:00 Asia/Kolkata).
     |
     */
-    'daily_web_user_report_to' => env('DAILY_WEB_USER_REPORT_TO', 'info@sntcgroup.com'),
+    'daily_web_user_report_to' => env('DAILY_WEB_USER_REPORT_TO', 'info@sntcgroup.com,rbajaj@sntcgroup.com'),
 
 
     /*
