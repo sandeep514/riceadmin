@@ -45,6 +45,7 @@ class PortalOtpSyncLoginTest extends TestCase
             $t->tinyInteger('is_active_by_admin')->default(1);
             $t->tinyInteger('is_deactivated')->default(0);
             $t->tinyInteger('is_INR_active')->default(0);
+            $t->tinyInteger('is_usd_active')->default(0);
             $t->text('has_validation')->nullable();
             $t->string('country')->nullable();
             $t->timestamps();

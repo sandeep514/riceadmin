@@ -852,13 +852,20 @@ class PortalApiController extends Controller
 
         $Newotp = rand(1000, 9999);
         $user = $this->findOrCreatePortalOtpUser($identifier, $Newotp);
+        $marketFlags = $this->portalRegistrationMarketFlags($identifier);
+        $this->portalOtpUserQuery($identifier)->update($marketFlags);
+        $user = $user->fresh();
         $otpSent = $this->sendPortalOtp($user, $Newotp, $identifier);
+
+        $isEmailRegistration = $this->portalIdentifierIsEmail($identifier);
 
         return response()->json([
             'status' => true,
             'message' => $this->portalOtpSentMessage($identifier, $otpSent, true),
             'data' => ['user_id' => $user->id],
-            'isVerified' => ($user->is_INR_active == 1) ? true : false
+            'isVerified' => $isEmailRegistration
+                ? ((int) $user->is_usd_active === 1)
+                : ((int) $user->is_INR_active === 1),
         ], 200);
     }
 
@@ -870,7 +877,7 @@ class PortalApiController extends Controller
             $user = User::where(['id' => $user_id, 'otp' => $otp, 'userType' => 2])->first();
 
             if ($user) {
-                $user->update(['is_INR_active' => 1]);
+                $user->update($this->portalRegistrationMarketFlagsForUser($user));
 
                 return $this->portalLoginSuccessResponse($user->fresh(), $request, 'OTP verified successfully');
             } else {
@@ -3445,6 +3452,44 @@ class PortalApiController extends Controller
     private function portalIdentifierIsEmail(string $identifier): bool
     {
         return filter_var($identifier, FILTER_VALIDATE_EMAIL) !== false;
+    }
+
+    /**
+     * Mobile registration is INR. Email registration is USD.
+     *
+     * @return array{is_INR_active:int, is_usd_active:int}
+     */
+    private function portalRegistrationMarketFlags(string $identifier): array
+    {
+        if ($this->portalIdentifierIsEmail($identifier)) {
+            return [
+                'is_INR_active' => 0,
+                'is_usd_active' => 1,
+            ];
+        }
+
+        return [
+            'is_INR_active' => 1,
+            'is_usd_active' => 0,
+        ];
+    }
+
+    /**
+     * @return array{is_INR_active:int, is_usd_active:int}
+     */
+    private function portalRegistrationMarketFlagsForUser(User $user): array
+    {
+        $mobile = trim((string) $user->mobile);
+        if ($this->portalIdentifierIsEmail($mobile)) {
+            return $this->portalRegistrationMarketFlags($mobile);
+        }
+
+        $email = trim((string) $user->email);
+        if ($email !== '' && $this->portalIdentifierIsEmail($email) && ! OtpSms::isIndianMobile($mobile)) {
+            return $this->portalRegistrationMarketFlags($email);
+        }
+
+        return $this->portalRegistrationMarketFlags($mobile !== '' ? $mobile : 'mobile');
     }
 
     private function portalOtpUserQuery(string $identifier)
