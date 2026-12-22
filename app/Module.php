@@ -11,10 +11,13 @@ class Module extends Model
 
     public static function modulesList(){
         $user = Auth::user();
+        if (! $user) {
+            return collect();
+        }
 
         // ✅ Admin (role 2) sees all modules - bypass permission check
         if($user->role == 2){
-            $modulesEnabledInRole = collect(json_decode($user->role_rel->modules,true));
+            $modulesEnabledInRole = collect(json_decode(optional($user->role_rel)->modules, true));
             $modulesEnabledInRole = $modulesEnabledInRole->filter(function($module){
                 if($module == 'on'){
                     return $module;
@@ -25,14 +28,14 @@ class Module extends Model
                 ->get();
         }
 
-        $where = ['role_id'=>Auth::user()->role,'status'=>1];
+        $where = ['role_id'=>$user->role,'status'=>1];
         if($user->role == 3){
-            $where['designation'] = $user->field_runner_rel->designation;
+            $where['designation'] = optional($user->field_runner_rel)->designation;
         }
         $permissionModel = Permission::where($where)->get();
 
         //Modules according to role
-        $modulesEnabledInRole = collect(json_decode($user->role_rel->modules,true));
+        $modulesEnabledInRole = collect(json_decode(optional($user->role_rel)->modules, true));
 
         $modulesEnabledInRole = $modulesEnabledInRole->filter(function($module){
             if($module == 'on'){

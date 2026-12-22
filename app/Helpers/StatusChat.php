@@ -7,6 +7,6 @@ class StatusChat
 {
     public static function getStatus()
     {
-        return ChatStatus::first()->status;
+        return optional(ChatStatus::first())->status ?? 0;
     }
 }

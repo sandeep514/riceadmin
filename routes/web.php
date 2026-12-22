@@ -847,7 +847,7 @@ Route::group(['prefix'=>'administrator'], function(){
 
     });
 
-    Route::group(['prefix' => 'master'] , function(){
+    Route::group(['prefix' => 'master', 'middleware' => 'auth'] , function(){
         Route::get('/' ,                        ['as' => 'master.index'         ,'uses' => 'MasterController@index' ] );
 
         //rice type

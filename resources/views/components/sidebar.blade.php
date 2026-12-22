@@ -62,7 +62,7 @@
                 </a>
             </li>
 
-            @if(auth()->user()->role == 2 && auth()->user()->id == 1)
+            @if(auth()->check() && auth()->user()->role == 2 && auth()->user()->id == 1)
 
                 <li class="treeview {{ ((in_array($currentRoute,['users','create.user','edit.user','designations']) && in_array(request()->role, [2,3,4,5])) || in_array($currentRoute,['analyser-accounts.index','analyser-accounts.create','analyser-accounts.edit']))?'active':'' }}">
                     <a href="javascript:void(0)">
