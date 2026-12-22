@@ -744,6 +744,8 @@ class PortalApiController extends Controller
             return $blocked;
         }
 
+        $this->ensureUsdEmailTwoYearTrial($user);
+
         $userId = (int) $user->id;
         $platform = $this->resolveLoginPlatform($request);
         $token = $this->generateAndStoreApiToken($userId, $platform);
@@ -855,6 +857,7 @@ class PortalApiController extends Controller
         $marketFlags = $this->portalRegistrationMarketFlags($identifier);
         $this->portalOtpUserQuery($identifier)->update($marketFlags);
         $user = $user->fresh();
+        $this->ensureUsdEmailTwoYearTrial($user);
         $otpSent = $this->sendPortalOtp($user, $Newotp, $identifier);
 
         $isEmailRegistration = $this->portalIdentifierIsEmail($identifier);
@@ -878,6 +881,7 @@ class PortalApiController extends Controller
 
             if ($user) {
                 $user->update($this->portalRegistrationMarketFlagsForUser($user));
+                $this->ensureUsdEmailTwoYearTrial($user->fresh());
 
                 return $this->portalLoginSuccessResponse($user->fresh(), $request, 'OTP verified successfully');
             } else {
@@ -1664,6 +1668,7 @@ class PortalApiController extends Controller
             'period_start' =>  Carbon::now()->format('Y-m-d'),
             'period_end' => Carbon::now()->addDays(7)->format('Y-m-d')
         ];
+        $data = $this->withSubscriptionOf($data, (int) $request->user_id);
         WebUserSubscriptionModel::create($data);
         return response()->json(['status' => true, 'message' => 'User subscription added successfully', 'data' => $data], 200);
 
@@ -1715,7 +1720,7 @@ class PortalApiController extends Controller
         $addedDays = $this->getSubscriptionAddedDays($subscriptionType);
         $renewalEnd = (clone $renewalStart)->addDays($addedDays);
 
-        $subscription = WebUserSubscriptionModel::create([
+        $subscription = WebUserSubscriptionModel::create($this->withSubscriptionOf([
             'user_id' => $userId,
             'plan_id' => $planId,
             'payment_id' => $paymentId,
@@ -1724,7 +1729,7 @@ class PortalApiController extends Controller
             'period_start' => $renewalStart->format('Y-m-d'),
             'period_end' => $renewalEnd->format('Y-m-d'),
             'status' => $rowStatus,
-        ]);
+        ], $userId));
 
         return response()->json([
             'status' => true,
@@ -2190,7 +2195,7 @@ class PortalApiController extends Controller
         $subscriptionEnd = (clone $subscriptionStart)->addDays($addedDays);
 
         $trialReference = 'trial_' . $userId . '_' . time();
-        $subscription = WebUserSubscriptionModel::create([
+        $subscription = WebUserSubscriptionModel::create($this->withSubscriptionOf([
             'user_id'           => $userId,
             'plan_id'           => $planId,
             'payment_id'        => $trialReference,
@@ -2199,7 +2204,7 @@ class PortalApiController extends Controller
             'period_end'        => $subscriptionEnd->format('Y-m-d'),
             'subscription_type' => 'trial',
             'status'            => 1,
-        ]);
+        ], $userId));
 
         $userDetails = User::where('id', $userId)->first();
 
@@ -2271,7 +2276,7 @@ class PortalApiController extends Controller
             $subscriptionEnd = (clone $subscriptionStart)->addDays($addedDays);
 
             // ✅ Signature matched successfully — store the subscription/payment
-            $subscription = WebUserSubscriptionModel::create([
+            $subscription = WebUserSubscriptionModel::create($this->withSubscriptionOf([
                 'user_id'      => $userId,
                 'plan_id'      => $planId,
                 'payment_id'   => $razorpayPaymentId,
@@ -2281,7 +2286,7 @@ class PortalApiController extends Controller
                 'period_end'   => $subscriptionEnd->format('Y-m-d'),
                 'subscription_type' => $subscriptionType,
                 'status' => 1
-            ]);
+            ], (int) $userId, $request->currency ?? null));
 
             $totalAvailableDays = $this->getTotalAvailableSubscriptionDays((int) $userId);
 
@@ -2755,9 +2760,9 @@ class PortalApiController extends Controller
             ->whereDate('period_end', '>=', Carbon::now()->format('Y-m-d'))
             ->where(function ($q) {
                 $q->where('status', 1)->orWhereNull('status');
-            })
-            ->orderBy('id', 'desc')
-            ->first();
+            });
+        $this->constrainSubscriptionToUserMarket($subscription, $user);
+        $subscription = $subscription->orderBy('id', 'desc')->first();
         
         if (!$subscription) {
             return response()->json([
@@ -2950,6 +2955,7 @@ class PortalApiController extends Controller
                     'date_of_payment' => $row->created_at ? Carbon::parse($row->created_at)->format('Y-m-d H:i:s') : null,
                     'plan' => $row->planRel ? $row->planRel->title : null,
                     'plan_type' => $row->subscription_type,
+                    'subscription_of' => $row->subscription_of ?: 'inr',
                     'purchased_on' => $row->created_at ? Carbon::parse($row->created_at)->format('Y-m-d') : null,
                     'start_date' => $row->period_start,
                     'end_date' => $row->period_end,
@@ -3490,6 +3496,143 @@ class PortalApiController extends Controller
         }
 
         return $this->portalRegistrationMarketFlags($mobile !== '' ? $mobile : 'mobile');
+    }
+
+    private function portalUserIsUsdMarket(User $user): bool
+    {
+        return (int) ($user->is_usd_active ?? 0) === 1 && (int) ($user->is_INR_active ?? 0) !== 1;
+    }
+
+    private function portalSubscriptionOfForUser(?User $user, ?string $currency = null): string
+    {
+        if (is_string($currency) && strtoupper(trim($currency)) === 'USD') {
+            return 'usd';
+        }
+        if ($user && $this->portalUserIsUsdMarket($user)) {
+            return 'usd';
+        }
+
+        return 'inr';
+    }
+
+    /**
+     * @param  array<string, mixed>  $data
+     * @return array<string, mixed>
+     */
+    private function withSubscriptionOf(array $data, int $userId, ?string $currency = null): array
+    {
+        if (! Schema::hasColumn('web_user_subscription', 'subscription_of')) {
+            return $data;
+        }
+
+        $user = User::where('id', $userId)->first();
+        $data['subscription_of'] = $this->portalSubscriptionOfForUser($user, $currency);
+
+        return $data;
+    }
+
+    private function resolveUsdTwoYearPlanId(): int
+    {
+        if (Schema::hasTable('web_plan') && Schema::hasColumn('web_plan', 'is_USD')) {
+            $webPlanId = WebPlanModel::query()
+                ->where('status', 1)
+                ->where('is_USD', 1)
+                ->orderByDesc('id')
+                ->value('id');
+            if ($webPlanId) {
+                return (int) $webPlanId;
+            }
+        }
+
+        if (Schema::hasTable('USDPlan')) {
+            $usdPlanId = USDPlan::query()
+                ->where('valid_months', 24)
+                ->orderByDesc('id')
+                ->value('id');
+            if ($usdPlanId) {
+                return (int) $usdPlanId;
+            }
+
+            $longestPlan = USDPlan::query()->orderByDesc('valid_months')->orderByDesc('id')->first();
+            if ($longestPlan && (int) $longestPlan->valid_months >= 24) {
+                return (int) $longestPlan->id;
+            }
+        }
+
+        return 0;
+    }
+
+    /**
+     * Email/USD portal users get a 2-year trial so they can use the portal without payment.
+     */
+    private function ensureUsdEmailTwoYearTrial(?User $user): void
+    {
+        if (! $user || ! Schema::hasTable('web_user_subscription')) {
+            return;
+        }
+        if (! $this->portalUserIsUsdMarket($user)) {
+            return;
+        }
+
+        $userIds = $this->portalOtpUserQuery(
+            trim((string) ($user->email ?: $user->mobile))
+        )->pluck('id')->all();
+        if ($userIds === []) {
+            $userIds = [(int) $user->id];
+        }
+
+        $planId = $this->resolveUsdTwoYearPlanId();
+        $periodStart = Carbon::now()->format('Y-m-d');
+        $periodEnd = Carbon::now()->addYears(2)->format('Y-m-d');
+
+        foreach ($userIds as $userId) {
+            $userId = (int) $userId;
+            $existing = WebUserSubscriptionModel::where('user_id', $userId)
+                ->whereDate('period_end', '>=', $periodStart)
+                ->where(function ($q) {
+                    $q->where('status', 1)->orWhereNull('status');
+                });
+            if (Schema::hasColumn('web_user_subscription', 'subscription_of')) {
+                $existing->where(function ($q) {
+                    $q->where('subscription_of', 'usd')
+                        ->orWhereNull('subscription_of')
+                        ->orWhere('subscription_of', '');
+                });
+            }
+            if ($existing->exists()) {
+                continue;
+            }
+
+            $trialReference = 'usd_trial_'.$userId.'_'.time();
+            WebUserSubscriptionModel::create($this->withSubscriptionOf([
+                'user_id' => $userId,
+                'plan_id' => $planId,
+                'payment_id' => $trialReference,
+                'order_id' => $trialReference,
+                'period_start' => $periodStart,
+                'period_end' => $periodEnd,
+                'subscription_type' => 'trial',
+                'status' => 1,
+            ], $userId, 'USD'));
+
+            if (Schema::hasColumn('users', 'expired_on')) {
+                User::where('id', $userId)->update(['expired_on' => $periodEnd]);
+            }
+        }
+    }
+
+    private function constrainSubscriptionToUserMarket($query, User $user): void
+    {
+        if (! Schema::hasColumn('web_user_subscription', 'subscription_of')) {
+            return;
+        }
+
+        $market = $this->portalSubscriptionOfForUser($user);
+        $query->where(function ($q) use ($market) {
+            $q->where('subscription_of', $market)
+                ->orWhereNull('subscription_of')
+                ->orWhere('subscription_of', '');
+        });
     }
 
     private function portalOtpUserQuery(string $identifier)

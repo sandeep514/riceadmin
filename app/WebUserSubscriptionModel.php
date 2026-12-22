@@ -15,6 +15,7 @@ class WebUserSubscriptionModel extends Model
         'payment_id',
         'order_id',
         'subscription_type',
+        'subscription_of',
         'amount',
         'currency',
         'invoice_path',
