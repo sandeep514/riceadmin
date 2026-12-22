@@ -3308,6 +3308,10 @@ class ApiController extends Controller
 
     public function saveUser(Request $request)
     {
+        if ($this->isAppOtpStyleSaveUserRequest($request)) {
+            return $this->saveAppOtpStyleUser($request);
+        }
+
         $trialPeriod = TrialPeriod::first();
         $newExpiryDate = FreeTrialMonths::first();
 
@@ -3328,12 +3332,12 @@ class ApiController extends Controller
 
         $hasEmail = User::where(['email' => $request->email, 'status' => 1,'userType' => 1])->get();
         if ($hasEmail->count() > 0) {
-            return response()->json(['error' => 'Email already exist.', 'data' => []], 500);
+            return $this->appSaveUserErrorResponse('Email already exist.');
         }
 
         $hasMobile = User::where(['mobile' => $request->mobile, 'status' => 1 , 'userType' => 1])->get();
         if ($hasMobile->count() > 0) {
-            return response()->json(['error' => 'Mobile Number already exist.', 'data' => []], 500);
+            return $this->appSaveUserErrorResponse('Mobile Number already exist.');
         }
 
         $otp = rand(1111, 9999);
@@ -3414,10 +3418,160 @@ class ApiController extends Controller
                 $response = MailController::generateMailForOTPThanks($user->email, 'no@replay.in', 'SNTC GROUP', 'Thank you for registering on SNTC Rice Live Pricing App.', 'Thank you for registering on SNTC Rice Live Pricing App.', $otp);
                 WelcomeRegistrationMailService::send($user);
             }
-            return response()->json(['error' => null, 'data' => User::where('id', $user->id)->first()], 200);
+            return $this->appSaveUserSuccessResponse($user->fresh(), $request, true);
         } else {
-            return response()->json(['error' => "Something went wrong.", 'data' => []], 500);
+            return $this->appSaveUserErrorResponse('Something went wrong.');
         }
+    }
+
+    /**
+     * New app clients can register like portal/save/user with only `email` or `mobile`.
+     * The live mobile app still posts username/password/userState and keeps the old flow.
+     */
+    private function isAppOtpStyleSaveUserRequest(Request $request): bool
+    {
+        $hasLegacyFields = $request->filled('username')
+            || $request->filled('password')
+            || $request->filled('userState')
+            || $request->filled('companyname')
+            || $request->has('zipcode');
+
+        if ($hasLegacyFields) {
+            return false;
+        }
+
+        return trim((string) $request->input('email', '')) !== ''
+            || trim((string) $request->input('mobile', '')) !== '';
+    }
+
+    private function saveAppOtpStyleUser(Request $request)
+    {
+        $email = trim((string) $request->input('email', ''));
+        $mobile = trim((string) $request->input('mobile', ''));
+        $identifier = $email !== '' ? $email : $mobile;
+
+        if ($email !== '' && filter_var($email, FILTER_VALIDATE_EMAIL) === false) {
+            return $this->appSaveUserErrorResponse('Enter a valid email address.', 422);
+        }
+        if ($email === '' && ! preg_match('/^[0-9]{10}$/', $mobile) && filter_var($mobile, FILTER_VALIDATE_EMAIL) === false) {
+            return $this->appSaveUserErrorResponse('The mobile must be a 10 digit number or an email address.', 422);
+        }
+
+        $isEmailRegistration = filter_var($identifier, FILTER_VALIDATE_EMAIL) !== false;
+        $otp = rand(1000, 9999);
+        $user = $this->findAppUserByOtpIdentifier($identifier);
+
+        $marketFlags = $isEmailRegistration
+            ? ['is_INR_active' => 0, 'is_usd_active' => 1]
+            : ['is_INR_active' => 1, 'is_usd_active' => 0];
+
+        if (! $user) {
+            $user = User::create(array_merge([
+                'email' => $isEmailRegistration ? strtolower($identifier) : ($email !== '' ? $email : null),
+                'mobile' => $isEmailRegistration ? strtolower($identifier) : $identifier,
+                'otp' => $otp,
+                'status' => 0,
+                'userType' => 1,
+                'user_from' => 'app',
+                'role' => 0,
+                'usd_role' => 6,
+            ], $marketFlags));
+        } else {
+            $update = array_merge(['otp' => $otp], $marketFlags);
+            if ($isEmailRegistration && trim((string) $user->email) === '') {
+                $update['email'] = strtolower($identifier);
+            }
+            $user->update($update);
+            $user = $user->fresh();
+        }
+
+        $otpSent = $this->sendAppSaveUserOtp($user, (string) $otp, $identifier);
+
+        return $this->appSaveUserSuccessResponse($user, $request, $otpSent, $identifier);
+    }
+
+    private function findAppUserByOtpIdentifier(string $identifier): ?User
+    {
+        $query = User::query()->where('userType', 1);
+        if (filter_var($identifier, FILTER_VALIDATE_EMAIL) !== false) {
+            $email = strtolower($identifier);
+            $query->where(function ($q) use ($identifier, $email) {
+                $q->where('mobile', $identifier)
+                    ->orWhere('mobile', $email)
+                    ->orWhereRaw('LOWER(email) = ?', [$email]);
+            });
+        } else {
+            $query->where('mobile', $identifier);
+        }
+
+        return $query->orderBy('id')->first();
+    }
+
+    private function sendAppSaveUserOtp(User $user, string $otp, string $identifier): bool
+    {
+        if (filter_var($identifier, FILTER_VALIDATE_EMAIL) !== false) {
+            return (bool) MailController::generateMailForOTP(
+                strtolower($identifier),
+                'no@replay.in',
+                'SNTC GROUP',
+                null,
+                'SNTC OTP Verification',
+                $otp
+            );
+        }
+
+        $message = 'Thank you for registering on SNTC Rice Live Pricing App. Your OTP Code is '.$otp.'. SNTCAL';
+        $url = 'http://www.truebulksms.biz/api.php?username=rijulbajaj&password=158190&sender=SNTCAL&sendto='
+            .$identifier
+            .'&message='.urlencode($message)
+            .'&PEID=1701172916686910712&templateid=1707172924575773908';
+
+        return OtpSms::send($url, $identifier, $user);
+    }
+
+    private function appSaveUserSuccessResponse(User $user, Request $request, bool $otpSent, ?string $identifier = null)
+    {
+        $userData = User::where('id', $user->id)->first();
+        $payload = $userData ? $userData->toArray() : [];
+        $payload['user_id'] = (int) $user->id;
+
+        $email = trim((string) $request->input('email', ''));
+        $mobile = trim((string) $request->input('mobile', ''));
+        $isUsdRegistration = $request->has('zipcode')
+            || ($identifier !== null && filter_var($identifier, FILTER_VALIDATE_EMAIL) !== false)
+            || ($email !== '' && $mobile === '' && ! $request->filled('username'));
+
+        $destination = $identifier ?: ($mobile !== '' ? $mobile : $email);
+        if ($destination === '') {
+            $destination = (string) ($userData->mobile ?: $userData->email);
+        }
+
+        $message = $otpSent
+            ? 'OTP sent successfully on '.$destination
+            : (filter_var($destination, FILTER_VALIDATE_EMAIL) !== false
+                ? 'OTP generated. Email could not be sent.'
+                : 'OTP generated. SMS is available for Indian numbers only.');
+
+        return response()->json([
+            'error' => null,
+            'status' => true,
+            'message' => $message,
+            'data' => $payload,
+            'isVerified' => $isUsdRegistration
+                ? ((int) ($userData->is_usd_active ?? 0) === 1)
+                : ((int) ($userData->is_INR_active ?? 0) === 1),
+        ], 200);
+    }
+
+    private function appSaveUserErrorResponse(string $message, int $httpStatus = 500)
+    {
+        return response()->json([
+            'error' => $message,
+            'status' => false,
+            'message' => $message,
+            'data' => [],
+            'isVerified' => false,
+        ], $httpStatus);
     }
 
     /**
@@ -3502,10 +3656,21 @@ class ApiController extends Controller
 
     public function verifyUser(Request $request)
     {
-        $userDetails = User::where(['mobile' => $request->mobile, 'otp' => $request->otp,'userType' => 1])->first();
+        $identifier = trim((string) $request->input('email', ''));
+        if ($identifier === '') {
+            $identifier = trim((string) $request->input('mobile', ''));
+        }
+
+        $userDetails = null;
+        if ($identifier !== '' && $request->otp != '') {
+            $userDetails = $this->findAppUserByOtpIdentifier($identifier);
+            if ($userDetails && (string) $userDetails->otp !== (string) $request->otp) {
+                $userDetails = null;
+            }
+        }
 
         if ($userDetails != null) {
-            User::where(['mobile' => $request->mobile, 'otp' => $request->otp,'userType' => 1])->update(['status' => 1]);
+            User::where('id', $userDetails->id)->update(['status' => 1]);
             $userDetails = User::where('id', $userDetails->id)->with(['role_rel', 'role_rel_usd'])->first();
             $token = trim((string) ($userDetails->mobile_api_token ?? $userDetails->api_token ?? ''));
             if ($token === '') {
