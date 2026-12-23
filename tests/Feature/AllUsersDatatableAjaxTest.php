@@ -145,6 +145,56 @@ class AllUsersDatatableAjaxTest extends TestCase
         $ajax->assertJsonMissingPath('error');
     }
 
+    public function test_all_users_csv_excel_and_pdf_export_download(): void
+    {
+        config(['app.debug' => false]);
+
+        $admin = $this->makeAdmin();
+        User::create([
+            'name' => 'Seller User',
+            'email' => 'seller@example.com',
+            'password' => bcrypt('secret'),
+            'role' => 4,
+            'mobile' => '8888888888',
+        ]);
+
+        foreach (['csv' => 'csv', 'excel' => 'xlsx', 'pdf' => 'pdf'] as $action => $extension) {
+            $this->app->forgetInstance('datatables.request');
+            $this->app->forgetInstance('datatables');
+
+            $export = $this->actingAs($admin)
+                ->get('/administrator/get/all/users?action='.$action);
+
+            $export->assertOk();
+            $this->assertStringContainsString(
+                'attachment',
+                (string) $export->headers->get('content-disposition')
+            );
+            $this->assertStringContainsString(
+                '.'.$extension,
+                (string) $export->headers->get('content-disposition')
+            );
+        }
+    }
+
+    public function test_filtered_users_csv_export_download(): void
+    {
+        config(['app.debug' => false]);
+
+        $admin = $this->makeAdmin();
+        $this->app->forgetInstance('datatables.request');
+        $this->app->forgetInstance('datatables');
+
+        $export = $this->actingAs($admin)
+            ->get('/administrator/get/total/users/filter?from=2020-01-01&to=2030-01-01&action=csv');
+
+        $export->assertOk();
+        $this->assertStringContainsString(
+            'attachment',
+            (string) $export->headers->get('content-disposition')
+        );
+    }
+
     private function makeAdmin(): User
     {
         return User::create([

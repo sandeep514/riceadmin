@@ -22,7 +22,7 @@
     <script src="https://cdn.datatables.net/buttons/2.4.2/js/buttons.html5.min.js"></script>
     <script src="https://cdn.datatables.net/buttons/2.4.2/js/buttons.print.min.js"></script>
     {{-- Yajra server-side export/create/reset/reload button types --}}
-    <script src="{{ asset('/vendor/datatables/buttons.server-side.js') }}"></script>
+    <script src="{{ asset('/vendor/datatables/buttons.server-side.js') }}?v={{ filemtime(public_path('vendor/datatables/buttons.server-side.js')) }}"></script>
 
     <!-- Morris.js charts -->
     <script src="bower_components/raphael/raphael.min.js"></script>

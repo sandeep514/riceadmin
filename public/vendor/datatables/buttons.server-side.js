@@ -36,21 +36,38 @@
         return visible_columns;
     };
 
+    var _exportRequestUrl = function (url, params) {
+        var base = (url || window.location.href).split('#')[0];
+        var qPos = base.indexOf('?');
+        var path = (qPos === -1 ? base : base.substring(0, qPos)).replace(/\/export\/?$/, '');
+        var existing = qPos === -1 ? '' : base.substring(qPos + 1);
+        var extra = $.param(params || {});
+
+        if (existing && extra) {
+            return path + '?' + existing + '&' + extra;
+        }
+
+        return path + '?' + (existing || extra);
+    };
+
     var _downloadFromUrl = function (url, params) {
-        var postUrl = url + '/export';
+        var requestUrl = _exportRequestUrl(url, params);
         var xhr = new XMLHttpRequest();
-        xhr.open('POST', postUrl, true);
+        xhr.open('GET', requestUrl, true);
         xhr.responseType = 'arraybuffer';
         xhr.onload = function () {
-            if (this.status === 200) {
+            var type = xhr.getResponseHeader('Content-Type') || '';
+            var disposition = xhr.getResponseHeader('Content-Disposition') || '';
+            var isAttachment = disposition.indexOf('attachment') !== -1;
+            var isHtml = type.indexOf('text/html') !== -1;
+
+            if (this.status === 200 && isAttachment && !isHtml) {
                 var filename = "";
-                var disposition = xhr.getResponseHeader('Content-Disposition');
-                if (disposition && disposition.indexOf('attachment') !== -1) {
+                if (disposition) {
                     var filenameRegex = /filename[^;=\n]*=((['"]).*?\2|[^;\n]*)/;
                     var matches = filenameRegex.exec(disposition);
                     if (matches != null && matches[1]) filename = matches[1].replace(/['"]/g, '');
                 }
-                var type = xhr.getResponseHeader('Content-Type');
 
                 var blob = new Blob([this.response], {type: type});
                 if (typeof window.navigator.msSaveBlob !== 'undefined') {
@@ -80,10 +97,14 @@
                         URL.revokeObjectURL(downloadUrl);
                     }, 100); // cleanup
                 }
+            } else {
+                alert('Download failed. Please try again.');
             }
         };
-        xhr.setRequestHeader('Content-type', 'application/x-www-form-urlencoded');
-        xhr.send($.param(params));
+        xhr.onerror = function () {
+            alert('Download failed. Please try again.');
+        };
+        xhr.send();
     };
 
     var _buildUrl = function(dt, action) {
