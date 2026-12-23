@@ -68,6 +68,7 @@
                                         type="date"
                                         class="form-control"
                                         name="date"
+                                        id="paddy-date"
                                         value="{{ old('date', date('Y-m-d')) }}"
                                         max="{{ date('Y-m-d') }}"
                                         required
@@ -161,26 +162,10 @@
                         <div class="col-md-12">
                             <div id="paddy-closed-notice" class="alert alert-warning hide" style="margin-top: 8px;"></div>
                         </div>
-                        <div style="float: right; display: flex; gap: 8px; align-items: center;">
-                            <button type="button" class="btn btn-info btn-sm" id="btn-search-today-records">
-                                <i class="fa fa-search"></i> Search today records
-                            </button>
-                            <input type="submit" name="submit" id="paddy-price-submit" value="Submit" class="btn btn-primary btn-sm">
-                        </div>
-                    </div>
-                </form>
-
-                {{-- Search today records modal (results only; filters come from the create form) --}}
-                <div class="modal fade" id="paddy-today-search-modal" tabindex="-1" role="dialog" aria-labelledby="paddyTodaySearchLabel">
-                    <div class="modal-dialog modal-lg" role="document" style="width: 92%; max-width: 1100px;">
-                        <div class="modal-content">
-                            <div class="modal-header">
-                                <button type="button" class="close" data-dismiss="modal" aria-label="Close"><span aria-hidden="true">&times;</span></button>
-                                <h4 class="modal-title" id="paddyTodaySearchLabel">Today's paddy price records</h4>
-                            </div>
-                            <div class="modal-body">
-                                <div id="paddy-today-search-status" class="text-muted" style="margin-bottom: 8px;">Loading…</div>
-                                <div class="table-responsive">
+                        <div class="col-md-12">
+                            <div id="paddy-existing-records" class="hide" style="margin: 8px 0 12px 0;">
+                                <div id="paddy-today-search-status" class="alert" style="margin-bottom: 8px;">Select state, mandi, date, crop year and quality to check existing records.</div>
+                                <div class="table-responsive" id="paddy-today-search-table-wrap">
                                     <table class="table table-bordered table-striped table-condensed" id="paddy-today-search-table" width="100%">
                                         <thead>
                                             <tr>
@@ -208,12 +193,12 @@
                                     </table>
                                 </div>
                             </div>
-                            <div class="modal-footer">
-                                <button type="button" class="btn btn-default" data-dismiss="modal">Close</button>
-                            </div>
+                        </div>
+                        <div style="float: right; display: flex; gap: 8px; align-items: center;">
+                            <input type="submit" name="submit" id="paddy-price-submit" value="Submit" class="btn btn-primary btn-sm">
                         </div>
                     </div>
-                </div>
+                </form>
                     <div class="responsiveTabs basmatitabs">
                         <div id="myTabContent" class="tab-content" >
                             <div class="">
@@ -489,9 +474,11 @@
 
         loadMandis($state.val(), oldMandi);
 
-        // --- Search today records modal (results only) ---
+        // --- Auto-check existing records when state/mandi/date/crop year/quality are selected ---
         var todaySearchUrl = @json(route('search.paddy.price.records'));
         var todayDate = @json(date('Y-m-d'));
+        var todaySearchTimer = null;
+        var todaySearchRequest = null;
 
         function escapeHtml(str) {
             return String(str == null ? '' : str)
@@ -544,33 +531,81 @@
             });
         }
 
-        function runTodaySearch() {
-            var params = {
+        function selectedSearchFilters() {
+            return {
                 state: $state.val() || '',
                 mandi: $mandi.val() || '',
-                date: $('input[name="date"]').val() || todayDate,
-                crop_year: $('select[name="crop_year"]').val() || '',
-                quality_id: $('select[name="quality_id"]').val() || ''
+                date: $('#paddy-date').val() || '',
+                crop_year: $('#paddy-crop-year').val() || '',
+                quality_id: $('#paddy-quality').val() || ''
             };
-            $('#paddy-today-search-status').text('Loading…');
-            $.getJSON(todaySearchUrl, params)
+        }
+
+        function filtersAreComplete(params) {
+            return !!(params.state && params.mandi && params.date && params.crop_year && params.quality_id);
+        }
+
+        function setSearchStatus(kind, message) {
+            var $status = $('#paddy-today-search-status');
+            $status
+                .removeClass('alert-info alert-warning alert-success alert-danger text-muted')
+                .addClass(kind)
+                .text(message);
+        }
+
+        function hideExistingRecords() {
+            $('#paddy-existing-records').addClass('hide');
+            $('#paddy-today-search-table-wrap').addClass('hide');
+            renderTodaySearchRows([]);
+        }
+
+        function runTodaySearch() {
+            var params = selectedSearchFilters();
+            if (!filtersAreComplete(params)) {
+                hideExistingRecords();
+                return;
+            }
+
+            $('#paddy-existing-records').removeClass('hide');
+            $('#paddy-today-search-table-wrap').addClass('hide');
+            setSearchStatus('alert-info', 'Checking existing records…');
+
+            if (todaySearchRequest && typeof todaySearchRequest.abort === 'function') {
+                todaySearchRequest.abort();
+            }
+
+            todaySearchRequest = $.getJSON(todaySearchUrl, params)
                 .done(function (resp) {
                     var rows = (resp && resp.data) ? resp.data : [];
                     var count = resp && typeof resp.count === 'number' ? resp.count : rows.length;
-                    var dateLabel = (resp && resp.date) ? resp.date : (params.date || 'today');
-                    $('#paddy-today-search-status').text(count + ' record(s) for ' + dateLabel + '.');
-                    renderTodaySearchRows(rows);
+                    var dateLabel = (resp && resp.date) ? resp.date : (params.date || todayDate);
+                    if (count > 0) {
+                        setSearchStatus('alert-warning', count + ' existing record(s) found for this state, mandi, date, crop year and quality (' + dateLabel + ').');
+                        $('#paddy-today-search-table-wrap').removeClass('hide');
+                        renderTodaySearchRows(rows);
+                    } else {
+                        setSearchStatus('alert-success', 'No existing record found for this state, mandi, date, crop year and quality (' + dateLabel + ').');
+                        $('#paddy-today-search-table-wrap').addClass('hide');
+                        renderTodaySearchRows([]);
+                    }
                 })
-                .fail(function () {
-                    $('#paddy-today-search-status').text('Search failed. Try again.');
+                .fail(function (xhr, status) {
+                    if (status === 'abort') {
+                        return;
+                    }
+                    setSearchStatus('alert-danger', 'Could not check existing records. Try again.');
+                    $('#paddy-today-search-table-wrap').addClass('hide');
                     renderTodaySearchRows([]);
                 });
         }
 
-        $('#btn-search-today-records').on('click', function () {
-            $('#paddy-today-search-modal').modal('show');
-            runTodaySearch();
-        });
+        function scheduleTodaySearch() {
+            clearTimeout(todaySearchTimer);
+            todaySearchTimer = setTimeout(runTodaySearch, 200);
+        }
+
+        $('#paddy-state, #paddy-mandi, #paddy-date, #paddy-crop-year, #paddy-quality').on('change', scheduleTodaySearch);
+        scheduleTodaySearch();
 
         $('#market-paddy-status').on('change', function () {
             var status = $(this).val();
