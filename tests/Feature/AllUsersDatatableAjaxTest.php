@@ -30,6 +30,8 @@ class AllUsersDatatableAjaxTest extends TestCase
             $t->integer('role')->nullable();
             $t->integer('bagCategory')->nullable()->default(0);
             $t->string('mobile')->nullable();
+            $t->integer('userType')->default(1);
+            $t->string('user_from')->nullable()->default('app');
             $t->rememberToken()->nullable();
             $t->timestamps();
         });
@@ -86,7 +88,8 @@ class AllUsersDatatableAjaxTest extends TestCase
         $this->actingAs($admin)
             ->get('/administrator/get/all/users')
             ->assertOk()
-            ->assertSee('users-table', false);
+            ->assertSee('users-table', false)
+            ->assertSee('User From', false);
     }
 
     public function test_all_users_ajax_returns_rows_when_a_user_has_no_matching_role(): void
@@ -101,6 +104,8 @@ class AllUsersDatatableAjaxTest extends TestCase
             'password' => bcrypt('secret'),
             'role' => 4,
             'mobile' => '8888888888',
+            'userType' => 1,
+            'user_from' => 'app',
         ]);
 
         User::create([
@@ -109,6 +114,8 @@ class AllUsersDatatableAjaxTest extends TestCase
             'password' => bcrypt('secret'),
             'role' => 0,
             'mobile' => '7777777777',
+            'userType' => 2,
+            'user_from' => 'web',
         ]);
 
         $ajax = $this->actingAs($admin)
@@ -121,8 +128,8 @@ class AllUsersDatatableAjaxTest extends TestCase
         $ajax->assertOk();
         $ajax->assertJsonStructure(['draw', 'recordsTotal', 'recordsFiltered', 'data']);
         $ajax->assertJsonMissingPath('error');
-        $ajax->assertJsonFragment(['name' => 'Portal User', 'mobile' => '7777777777']);
-        $ajax->assertJsonFragment(['name' => 'Seller User', 'role' => 'Seller']);
+        $ajax->assertJsonFragment(['name' => 'Portal User', 'mobile' => '7777777777', 'user_from' => 'Web']);
+        $ajax->assertJsonFragment(['name' => 'Seller User', 'role' => 'Seller', 'user_from' => 'App']);
         $this->assertSame(3, $ajax->json('recordsTotal'));
         $this->assertCount(3, $ajax->json('data'));
     }
@@ -203,6 +210,8 @@ class AllUsersDatatableAjaxTest extends TestCase
             'password' => bcrypt('secret'),
             'role' => 2,
             'mobile' => '9999999999',
+            'userType' => 1,
+            'user_from' => 'app',
         ]);
     }
 }

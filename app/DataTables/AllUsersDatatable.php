@@ -32,6 +32,14 @@ class AllUsersDatatable extends DataTable
             })
             ->editColumn('role', function ($model) {
                 return optional($model->role_rel)->role_name ?? '';
+            })
+            ->editColumn('user_from', function ($model) {
+                $from = strtolower(trim((string) ($model->user_from ?? '')));
+                if ($from === 'web' || $from === 'app') {
+                    return ucfirst($from);
+                }
+
+                return ((int) ($model->userType ?? 1) === 2) ? 'Web' : 'App';
             });
 
         return $datatable;
@@ -101,6 +109,7 @@ class AllUsersDatatable extends DataTable
         }
         $columnsArray[] = Column::make('role');
         $columnsArray[] = Column::make('mobile');
+        $columnsArray[] = Column::make('user_from')->title('User From');
         $columnsArray[] = Column::make('created_at')
             // $columnsArray[] =  Column::computed('action')
             ->exportable(false)
