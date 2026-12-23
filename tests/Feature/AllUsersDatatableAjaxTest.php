@@ -1,0 +1,158 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\User;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
+use Tests\TestCase;
+
+class AllUsersDatatableAjaxTest extends TestCase
+{
+    protected function setUp(): void
+    {
+        parent::setUp();
+
+        Schema::dropIfExists('field_runners');
+        Schema::dropIfExists('designations');
+        Schema::dropIfExists('vendorcategory');
+        Schema::dropIfExists('permissions');
+        Schema::dropIfExists('modules');
+        Schema::dropIfExists('roles');
+        Schema::dropIfExists('chatStatus');
+        Schema::dropIfExists('users');
+
+        Schema::create('users', function ($t) {
+            $t->increments('id');
+            $t->string('name')->nullable();
+            $t->string('email')->nullable();
+            $t->string('password')->nullable();
+            $t->integer('role')->nullable();
+            $t->integer('bagCategory')->nullable()->default(0);
+            $t->string('mobile')->nullable();
+            $t->rememberToken()->nullable();
+            $t->timestamps();
+        });
+        Schema::create('roles', function ($t) {
+            $t->increments('id');
+            $t->string('role_name')->nullable();
+            $t->text('modules')->nullable();
+        });
+        Schema::create('chatStatus', function ($t) {
+            $t->increments('id');
+            $t->integer('status')->nullable();
+        });
+        Schema::create('modules', function ($t) {
+            $t->increments('id');
+            $t->string('name')->nullable();
+            $t->string('icon')->nullable();
+            $t->string('slug')->nullable();
+            $t->integer('sort_order')->nullable();
+            $t->integer('status')->nullable();
+            $t->integer('is_treeview')->nullable();
+        });
+        Schema::create('permissions', function ($t) {
+            $t->increments('id');
+            $t->unsignedInteger('module_id')->nullable();
+            $t->string('route_name')->nullable();
+            $t->integer('status')->nullable();
+        });
+        Schema::create('vendorcategory', function ($t) {
+            $t->increments('id');
+            $t->string('name')->nullable();
+            $t->integer('status')->nullable();
+        });
+        Schema::create('field_runners', function ($t) {
+            $t->increments('id');
+            $t->unsignedInteger('user_id')->nullable();
+            $t->integer('designation')->nullable();
+        });
+        Schema::create('designations', function ($t) {
+            $t->increments('id');
+            $t->string('designation')->nullable();
+        });
+
+        DB::table('roles')->insert([
+            ['id' => 2, 'role_name' => 'Admin', 'modules' => json_encode([])],
+            ['id' => 4, 'role_name' => 'Seller', 'modules' => json_encode([])],
+        ]);
+        DB::table('chatStatus')->insert(['id' => 1, 'status' => 1]);
+    }
+
+    public function test_admin_can_open_all_users_page(): void
+    {
+        $admin = $this->makeAdmin();
+
+        $this->actingAs($admin)
+            ->get('/administrator/get/all/users')
+            ->assertOk()
+            ->assertSee('users-table', false);
+    }
+
+    public function test_all_users_ajax_returns_rows_when_a_user_has_no_matching_role(): void
+    {
+        config(['app.debug' => false]);
+
+        $admin = $this->makeAdmin();
+
+        User::create([
+            'name' => 'Seller User',
+            'email' => 'seller@example.com',
+            'password' => bcrypt('secret'),
+            'role' => 4,
+            'mobile' => '8888888888',
+        ]);
+
+        User::create([
+            'name' => 'Portal User',
+            'email' => 'portal@example.com',
+            'password' => bcrypt('secret'),
+            'role' => 0,
+            'mobile' => '7777777777',
+        ]);
+
+        $ajax = $this->actingAs($admin)
+            ->withHeaders([
+                'X-Requested-With' => 'XMLHttpRequest',
+                'Accept' => 'application/json, text/javascript, */*; q=0.01',
+            ])
+            ->get('/administrator/get/all/users?draw=1&columns[0][data]=id&columns[0][name]=id&columns[0][searchable]=true&columns[0][orderable]=true&order[0][column]=0&order[0][dir]=desc&start=0&length=10&search[value]=');
+
+        $ajax->assertOk();
+        $ajax->assertJsonStructure(['draw', 'recordsTotal', 'recordsFiltered', 'data']);
+        $ajax->assertJsonMissingPath('error');
+        $ajax->assertJsonFragment(['name' => 'Portal User', 'mobile' => '7777777777']);
+        $ajax->assertJsonFragment(['name' => 'Seller User', 'role' => 'Seller']);
+        $this->assertSame(3, $ajax->json('recordsTotal'));
+        $this->assertCount(3, $ajax->json('data'));
+    }
+
+    public function test_all_users_date_filter_ajax_returns_json(): void
+    {
+        config(['app.debug' => false]);
+
+        $admin = $this->makeAdmin();
+
+        $ajax = $this->actingAs($admin)
+            ->withHeaders([
+                'X-Requested-With' => 'XMLHttpRequest',
+                'Accept' => 'application/json, text/javascript, */*; q=0.01',
+            ])
+            ->get('/administrator/get/total/users/filter?from=2020-01-01&to=2030-01-01&draw=1&columns[0][data]=id&order[0][column]=0&order[0][dir]=desc&start=0&length=10&search[value]=');
+
+        $ajax->assertOk();
+        $ajax->assertJsonStructure(['draw', 'recordsTotal', 'recordsFiltered', 'data']);
+        $ajax->assertJsonMissingPath('error');
+    }
+
+    private function makeAdmin(): User
+    {
+        return User::create([
+            'name' => 'Admin',
+            'email' => 'admin@example.com',
+            'password' => bcrypt('secret'),
+            'role' => 2,
+            'mobile' => '9999999999',
+        ]);
+    }
+}

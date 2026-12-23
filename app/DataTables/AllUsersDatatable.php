@@ -24,13 +24,14 @@ class AllUsersDatatable extends DataTable
         $datatable = datatables()
             ->eloquent($query)
             ->editColumn('created_at', function ($model) {
-                $carbonDate = Carbon::create($model->created_at);
+                if (empty($model->created_at)) {
+                    return '';
+                }
 
-                return ($carbonDate->format('d-m-Y'));
-                // return $model->created_at->diffForHumans();
+                return Carbon::parse($model->created_at)->format('d-m-Y');
             })
             ->editColumn('role', function ($model) {
-                return $model->role_rel->role_name;
+                return optional($model->role_rel)->role_name ?? '';
             });
 
         return $datatable;

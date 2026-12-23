@@ -24,20 +24,21 @@ class UsersDataTable extends DataTable
         $datatable = datatables()
             ->eloquent($query)
             ->editColumn('created_at', function ($model) {
-                $carbonDate = Carbon::create($model->created_at);
+                if (empty($model->created_at)) {
+                    return '';
+                }
 
-                return ($carbonDate->format('d-m-Y'));
-                // return $model->created_at->diffForHumans();
+                return Carbon::parse($model->created_at)->format('d-m-Y');
             })
             ->editColumn('role', function ($model) {
-                return $model->role_rel->role_name;
+                return optional($model->role_rel)->role_name ?? '';
             })
             ->addColumn('action', function ($model) {
                 return view('users._actions', ['model' => $model]);
             });
         if (request()->role == 3) {
             $datatable->editColumn('designation', function ($model) {
-                return $model->field_runner_rel->designation_rel->designation;
+                return optional(optional($model->field_runner_rel)->designation_rel)->designation ?? '';
             });
         }
         return $datatable;
