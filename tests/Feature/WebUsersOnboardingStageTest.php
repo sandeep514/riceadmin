@@ -156,8 +156,8 @@ class WebUsersOnboardingStageTest extends TestCase
         $this->assertStringContainsString('Documents Uploaded', $html);
         $this->assertStringContainsString('OTP login only', $html);
         $this->assertStringContainsString('Profile completed', $html);
-        $this->assertStringContainsString('Documents not uploaded', $html);
-        $this->assertStringContainsString('User filled basic and personal details, but has not uploaded any documents', $html);
+        $this->assertStringNotContainsString('Documents not uploaded', $html);
+        $this->assertStringContainsString('User filled personal or business details, but has not uploaded any documents', $html);
         $this->assertStringContainsString('User logged in with OTP, but has not filled basic or personal details yet.', $html);
         $this->assertStringContainsString('Documents uploaded', $html);
         $this->assertStringContainsString('Trial started', $html);
@@ -314,7 +314,7 @@ class WebUsersOnboardingStageTest extends TestCase
         $this->assertStringContainsString('Re-Activate this user', $deactivatedNoPlan, 'Re-Activate button must be visible even without a subscription');
     }
 
-    public function test_documents_not_uploaded_tab_lists_profile_users_without_documents(): void
+    public function test_profile_completed_tab_lists_users_without_documents(): void
     {
         $this->seedStages();
         DB::table('users')->insert([
@@ -327,17 +327,24 @@ class WebUsersOnboardingStageTest extends TestCase
             'user_id' => 9, 'company_name' => 'Basic Co', 'selected_category' => 20,
         ]);
 
-        $response = $this->actingAs(\App\User::find(99))->get(route('web.user', ['stage' => 'no_documents']));
+        $response = $this->actingAs(\App\User::find(99))->get(route('web.user', ['stage' => 'profile']));
         $response->assertOk();
         $html = $response->getContent();
 
         $this->assertStringContainsString('Profile', $html);
+        $this->assertStringContainsString('BasicOnly', $html);
         $this->assertStringNotContainsString('OtpOnly', $html);
         $this->assertStringNotContainsString('Docs</td>', $html);
         $this->assertStringNotContainsString('Trial</td>', $html);
         $this->assertStringNotContainsString('PaidPendingActivation', $html);
-        $this->assertStringNotContainsString('BasicOnly', $html);
-        $this->assertStringContainsString('Documents not uploaded', $html);
+        $this->assertStringContainsString('Profile completed', $html);
+        $this->assertStringNotContainsString('Documents not uploaded', $html);
+
+        $legacy = $this->actingAs(\App\User::find(99))->get(route('web.user', ['stage' => 'no_documents']));
+        $legacy->assertOk();
+        $legacyHtml = $legacy->getContent();
+        $this->assertStringContainsString('Profile', $legacyHtml);
+        $this->assertStringContainsString('in <strong>Profile completed</strong>', $legacyHtml);
     }
 
     public function test_documents_uploaded_count_column_counts_pan_gst_and_farmer_files(): void
