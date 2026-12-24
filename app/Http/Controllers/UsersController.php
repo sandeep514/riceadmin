@@ -850,7 +850,7 @@ class UsersController extends Controller
 
         if ($stage === 'trial_ongoing' || $stage === 'trial_expired') {
             $today = \Illuminate\Support\Carbon::now('Asia/Kolkata')->toDateString();
-            $this->scopeLatestWebSubscriptionIsTrial($query);
+            $this->scopeWebUserHasTrialWithoutPaidPlan($query);
 
             if ($stage === 'trial_ongoing') {
                 $this->scopeWebUserTrialIsOngoing($query, $today);
@@ -890,40 +890,55 @@ class UsersController extends Controller
             ->whereDoesntHave('getWebBusinessDetails');
     }
 
-    private function scopeLatestWebSubscriptionIsTrial($query): void
+    private function scopeWebUserHasTrialWithoutPaidPlan($query): void
     {
         $query->whereHas('getWebUserSubscription', function ($q) {
-            $this->constrainToLatestWebSubscription($q);
-            $q->where('subscription_type', 'trial');
+            $q->whereRaw('LOWER(TRIM(subscription_type)) = ?', ['trial']);
+        })->whereDoesntHave('getWebUserSubscription', function ($q) {
+            $q->where(function ($inner) {
+                $inner->whereNull('subscription_type')
+                    ->orWhere('subscription_type', '')
+                    ->orWhereRaw('LOWER(TRIM(subscription_type)) != ?', ['trial']);
+            });
         });
     }
 
-    private function constrainToLatestWebSubscription($query): void
+    private function latestWebSubscriptionIdSubquery($query): void
     {
-        $query->whereRaw(
-            'web_user_subscription.id = (select max(latest_sub.id) from web_user_subscription as latest_sub where latest_sub.user_id = web_user_subscription.user_id)'
-        );
+        $query->selectRaw('MAX(id)')
+            ->from('web_user_subscription')
+            ->groupBy('user_id');
+    }
+
+    private function scopeLatestTrialSubscription($query, callable $constraint): void
+    {
+        $query->whereExists(function ($sub) use ($constraint) {
+            $sub->selectRaw('1')
+                ->from('web_user_subscription as latest_trial')
+                ->whereColumn('latest_trial.user_id', 'users.id')
+                ->whereIn('latest_trial.id', function ($ids) {
+                    $this->latestWebSubscriptionIdSubquery($ids);
+                })
+                ->whereRaw('LOWER(TRIM(latest_trial.subscription_type)) = ?', ['trial']);
+            $constraint($sub);
+        });
     }
 
     private function scopeWebUserTrialIsOngoing($query, string $today): void
     {
         $query->where(function ($q) use ($today) {
-            $q->whereHas('getWebUserSubscription', function ($sub) use ($today) {
-                $this->constrainToLatestWebSubscription($sub);
-                $sub->where('subscription_type', 'trial')
-                    ->whereNotNull('period_end')
-                    ->where('period_end', '!=', '')
-                    ->whereDate('period_end', '>=', $today);
+            $q->where(function ($dated) use ($today) {
+                $this->scopeLatestTrialSubscription($dated, function ($sub) use ($today) {
+                    $sub->whereNotNull('latest_trial.period_end')
+                        ->whereDate('latest_trial.period_end', '>=', $today);
+                });
             })->orWhere(function ($fallback) use ($today) {
-                $fallback->whereHas('getWebUserSubscription', function ($sub) {
-                    $this->constrainToLatestWebSubscription($sub);
-                    $sub->where('subscription_type', 'trial')
-                        ->where(function ($end) {
-                            $end->whereNull('period_end')->orWhere('period_end', '');
-                        });
-                })->whereNotNull('expired_on')
-                    ->where('expired_on', '!=', '')
-                    ->whereDate('expired_on', '>=', $today);
+                $this->scopeLatestTrialSubscription($fallback, function ($sub) {
+                    $sub->whereNull('latest_trial.period_end');
+                });
+                $fallback->whereNotNull('users.expired_on')
+                    ->where('users.expired_on', '!=', '')
+                    ->whereDate('users.expired_on', '>=', $today);
             });
         });
     }
@@ -931,23 +946,19 @@ class UsersController extends Controller
     private function scopeWebUserTrialIsExpired($query, string $today): void
     {
         $query->where(function ($q) use ($today) {
-            $q->whereHas('getWebUserSubscription', function ($sub) use ($today) {
-                $this->constrainToLatestWebSubscription($sub);
-                $sub->where('subscription_type', 'trial')
-                    ->whereNotNull('period_end')
-                    ->where('period_end', '!=', '')
-                    ->whereDate('period_end', '<', $today);
+            $q->where(function ($dated) use ($today) {
+                $this->scopeLatestTrialSubscription($dated, function ($sub) use ($today) {
+                    $sub->whereNotNull('latest_trial.period_end')
+                        ->whereDate('latest_trial.period_end', '<', $today);
+                });
             })->orWhere(function ($fallback) use ($today) {
-                $fallback->whereHas('getWebUserSubscription', function ($sub) {
-                    $this->constrainToLatestWebSubscription($sub);
-                    $sub->where('subscription_type', 'trial')
-                        ->where(function ($end) {
-                            $end->whereNull('period_end')->orWhere('period_end', '');
-                        });
-                })->where(function ($expiredOn) use ($today) {
-                    $expiredOn->whereNull('expired_on')
-                        ->orWhere('expired_on', '')
-                        ->orWhereDate('expired_on', '<', $today);
+                $this->scopeLatestTrialSubscription($fallback, function ($sub) {
+                    $sub->whereNull('latest_trial.period_end');
+                });
+                $fallback->where(function ($expiredOn) use ($today) {
+                    $expiredOn->whereNull('users.expired_on')
+                        ->orWhere('users.expired_on', '')
+                        ->orWhereDate('users.expired_on', '<', $today);
                 });
             });
         });
