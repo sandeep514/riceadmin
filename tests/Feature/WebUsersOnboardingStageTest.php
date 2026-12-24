@@ -9,7 +9,7 @@ use Tests\TestCase;
 /**
  * Web users list (administrator/web/users): the "Onboarding Stage" column must
  * show how far each user got in the journey:
- * OTP login only → profile completed → documents uploaded → trial started → paid plan.
+ * OTP login only → profile completed → documents uploaded → trial → paid plan.
  */
 class WebUsersOnboardingStageTest extends TestCase
 {
@@ -133,9 +133,9 @@ class WebUsersOnboardingStageTest extends TestCase
         DB::table('web_personal_details')->insert(['user_id' => 2, 'firstname' => 'Profile', 'email' => 'profile@test.local']);
         DB::table('web_user_attachment')->insert(['user_id' => 3, 'panCard' => 'uploads/pan.jpg']);
         DB::table('web_user_subscription')->insert([
-            ['user_id' => 4, 'subscription_type' => 'trial', 'status' => 1],
-            ['user_id' => 5, 'subscription_type' => 'monthly', 'status' => 1],
-            ['user_id' => 6, 'subscription_type' => 'yearly', 'status' => 1],
+            ['user_id' => 4, 'subscription_type' => 'trial', 'status' => 1, 'period_end' => now()->addDays(10)->toDateString()],
+            ['user_id' => 5, 'subscription_type' => 'monthly', 'status' => 1, 'period_end' => now()->addDays(20)->toDateString()],
+            ['user_id' => 6, 'subscription_type' => 'yearly', 'status' => 1, 'period_end' => now()->addDays(200)->toDateString()],
         ]);
         DB::table('users')->where('id', 6)->update(['is_active_by_admin' => 1]);
     }
@@ -160,7 +160,9 @@ class WebUsersOnboardingStageTest extends TestCase
         $this->assertStringContainsString('User filled personal or business details, but has not uploaded any documents', $html);
         $this->assertStringContainsString('User logged in with OTP, but has not filled basic or personal details yet.', $html);
         $this->assertStringContainsString('Documents uploaded', $html);
-        $this->assertStringContainsString('Trial started', $html);
+        $this->assertStringContainsString('Ongoing trial plan', $html);
+        $this->assertStringContainsString('Expired trial plan', $html);
+        $this->assertStringNotContainsString('Trial started', $html);
         $this->assertStringContainsString('Paid plan — Monthly', $html);
         $this->assertStringContainsString('Paid plan — Active', $html);
     }
@@ -190,7 +192,7 @@ class WebUsersOnboardingStageTest extends TestCase
         $csv = $export->streamedContent();
         $this->assertStringContainsString('"User ID",Name,Email,Phone,"Joined At",Category,"Onboarding Stage","Documents Uploaded"', $csv);
         $this->assertStringContainsString('Profile completed', $csv);
-        $this->assertStringContainsString('Trial started', $csv);
+        $this->assertStringContainsString('Ongoing trial plan', $csv);
         $this->assertStringNotContainsString('PaidPendingActivation', $csv);
         $this->assertStringNotContainsString('OtpOnly', $csv);
     }
@@ -365,5 +367,43 @@ class WebUsersOnboardingStageTest extends TestCase
         $csv = $this->actingAs(\App\User::find(99))->get(route('web.user', ['export' => 'csv']))->streamedContent();
         $this->assertStringContainsString('"Documents Uploaded"', $csv);
         $this->assertStringContainsString('3,Docs,,,2026-10-10,,"Documents uploaded",3,', $csv);
+    }
+
+    public function test_trial_tabs_split_ongoing_and_expired_without_paid_plan(): void
+    {
+        $this->seedStages();
+        DB::table('users')->insert([
+            ['id' => 99, 'name' => 'Admin', 'email' => 'admin@test.local', 'password' => bcrypt('secret'), 'role' => 2],
+        ]);
+        DB::table('users')->insert([
+            'id' => 10, 'name' => 'ExpiredTrial', 'user_from' => 'web', 'created_at' => '2026-10-16 12:00:00',
+        ]);
+        DB::table('web_user_subscription')->insert([
+            'user_id' => 10, 'subscription_type' => 'trial', 'status' => 1, 'period_end' => now()->subDays(2)->toDateString(),
+        ]);
+        DB::table('users')->insert([
+            'id' => 11, 'name' => 'ExpiredThenPaid', 'user_from' => 'web', 'created_at' => '2026-10-17 12:00:00',
+        ]);
+        DB::table('web_user_subscription')->insert([
+            ['user_id' => 11, 'subscription_type' => 'trial', 'status' => 1, 'period_end' => now()->subDays(5)->toDateString()],
+            ['user_id' => 11, 'subscription_type' => 'monthly', 'status' => 1, 'period_end' => now()->addDays(20)->toDateString()],
+        ]);
+
+        $ongoing = $this->actingAs(\App\User::find(99))->get(route('web.user', ['stage' => 'trial_ongoing']));
+        $ongoing->assertOk();
+        $ongoingHtml = $ongoing->getContent();
+        $this->assertStringContainsString('Trial', $ongoingHtml);
+        $this->assertStringNotContainsString('ExpiredTrial', $ongoingHtml);
+        $this->assertStringNotContainsString('ExpiredThenPaid', $ongoingHtml);
+        $this->assertStringContainsString('in <strong>Ongoing trial plan</strong>', $ongoingHtml);
+
+        $expired = $this->actingAs(\App\User::find(99))->get(route('web.user', ['stage' => 'trial_expired']));
+        $expired->assertOk();
+        $expiredHtml = $expired->getContent();
+        $this->assertStringContainsString('ExpiredTrial', $expiredHtml);
+        $this->assertStringNotContainsString('15-10-2026', $expiredHtml);
+        $this->assertStringNotContainsString('ExpiredThenPaid', $expiredHtml);
+        $this->assertStringContainsString('in <strong>Expired trial plan</strong>', $expiredHtml);
+        $this->assertStringContainsString('User trial plan has expired, and they have not purchased any paid plan.', $expiredHtml);
     }
 }

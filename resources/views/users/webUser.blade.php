@@ -147,9 +147,10 @@
                                                     @php
                                                         $stageLabel = $v->onboarding_stage ?? '';
                                                         $stageClass = str_starts_with($stageLabel, 'Paid plan') ? 'label-success'
-                                                            : ($stageLabel === 'Trial started' ? 'label-info'
+                                                            : ($stageLabel === 'Ongoing trial plan' ? 'label-info'
+                                                            : ($stageLabel === 'Expired trial plan' ? 'label-warning'
                                                             : ($stageLabel === 'Documents uploaded' ? 'label-primary'
-                                                            : ($stageLabel === 'Profile completed' ? 'label-warning' : 'label-danger')));
+                                                            : ($stageLabel === 'Profile completed' ? 'label-warning' : 'label-danger'))));
                                                     @endphp
                                                     <span class="label {{ $stageClass }}">{{ $stageLabel }}</span>
                                                 </td>

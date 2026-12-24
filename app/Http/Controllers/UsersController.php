@@ -817,7 +817,7 @@ class UsersController extends Controller
      */
     private function webOnboardingStageCounts(string $from, string $to, ?string $search = null): array
     {
-        $counts = ['all' => 0, 'otp' => 0, 'profile' => 0, 'documents' => 0, 'trial' => 0, 'paid' => 0];
+        $counts = ['all' => 0, 'otp' => 0, 'profile' => 0, 'documents' => 0, 'trial_ongoing' => 0, 'trial_expired' => 0, 'paid' => 0];
         foreach (array_keys($counts) as $key) {
             $q = $this->webUserBaseQuery($from, $to, $search);
             $this->applyWebOnboardingStageFilter($q, $key);
@@ -845,7 +845,9 @@ class UsersController extends Controller
             return;
         }
 
-        if ($stage === 'trial') {
+        if ($stage === 'trial_ongoing' || $stage === 'trial_expired') {
+            $today = \Illuminate\Support\Carbon::now('Asia/Kolkata')->toDateString();
+
             $query->whereHas('getWebUserSubscription', function ($q) {
                 $q->where('subscription_type', 'trial');
             })->whereDoesntHave('getWebUserSubscription', function ($q) {
@@ -855,6 +857,31 @@ class UsersController extends Controller
                         ->orWhere('subscription_type', '!=', 'trial');
                 });
             });
+
+            if ($stage === 'trial_ongoing') {
+                $query->whereHas('getWebUserSubscription', function ($q) use ($today) {
+                    $q->where('subscription_type', 'trial')
+                        ->where(function ($inner) use ($today) {
+                            $inner->whereNull('period_end')
+                                ->orWhere('period_end', '')
+                                ->orWhereDate('period_end', '>=', $today);
+                        });
+                });
+            } else {
+                $query->whereHas('getWebUserSubscription', function ($q) use ($today) {
+                    $q->where('subscription_type', 'trial')
+                        ->whereNotNull('period_end')
+                        ->where('period_end', '!=', '')
+                        ->whereDate('period_end', '<', $today);
+                })->whereDoesntHave('getWebUserSubscription', function ($q) use ($today) {
+                    $q->where('subscription_type', 'trial')
+                        ->where(function ($inner) use ($today) {
+                            $inner->whereNull('period_end')
+                                ->orWhere('period_end', '')
+                                ->orWhereDate('period_end', '>=', $today);
+                        });
+                });
+            }
 
             return;
         }
@@ -967,7 +994,11 @@ class UsersController extends Controller
         }
 
         if ($type !== '') {
-            return $type === 'trial' ? 'Trial started' : 'Paid plan — '.ucfirst($type);
+            if ($type === 'trial') {
+                return $this->webUserTrialIsExpired($subscription) ? 'Expired trial plan' : 'Ongoing trial plan';
+            }
+
+            return 'Paid plan — '.ucfirst($type);
         }
 
         $attachment = $user->getWebUserAttachment;
@@ -989,6 +1020,18 @@ class UsersController extends Controller
         return $attachment !== null ? $attachment->uploadedDocumentsCount() : 0;
     }
 
+    private function webUserTrialIsExpired($subscription): bool
+    {
+        $periodEnd = trim((string) ($subscription->period_end ?? ''));
+        if ($periodEnd === '') {
+            return false;
+        }
+
+        return \Illuminate\Support\Carbon::parse($periodEnd, 'Asia/Kolkata')
+            ->startOfDay()
+            ->lt(\Illuminate\Support\Carbon::now('Asia/Kolkata')->startOfDay());
+    }
+
     /**
      * @return array<string, string> key => label
      */
@@ -999,7 +1042,8 @@ class UsersController extends Controller
             'otp' => 'OTP login only',
             'profile' => 'Profile completed',
             'documents' => 'Documents uploaded',
-            'trial' => 'Trial started',
+            'trial_ongoing' => 'Ongoing trial plan',
+            'trial_expired' => 'Expired trial plan',
             'paid' => 'Paid plan',
         ];
     }
@@ -1014,7 +1058,8 @@ class UsersController extends Controller
             'otp' => 'User logged in with OTP, but has not filled basic or personal details yet.',
             'profile' => 'User filled personal or business details, but has not uploaded any documents (PAN, GST/FSSAI, or farmer file) and has no trial or paid plan.',
             'documents' => 'User uploaded at least one document, but has not started a trial or paid plan.',
-            'trial' => 'User started a trial plan and has not purchased a paid plan.',
+            'trial_ongoing' => 'User is currently on a trial plan and has not purchased a paid plan.',
+            'trial_expired' => 'User trial plan has expired, and they have not purchased any paid plan.',
             'paid' => 'User purchased a paid subscription.',
         ];
     }
@@ -1024,6 +1069,9 @@ class UsersController extends Controller
         $stage = strtolower(trim((string) $stage));
         if ($stage === 'no_documents') {
             $stage = 'profile';
+        }
+        if ($stage === 'trial') {
+            $stage = 'trial_ongoing';
         }
         $tabs = $this->webOnboardingStageTabs();
 
@@ -1041,8 +1089,11 @@ class UsersController extends Controller
         if ($label === 'Documents uploaded') {
             return 'documents';
         }
-        if ($label === 'Trial started') {
-            return 'trial';
+        if ($label === 'Ongoing trial plan') {
+            return 'trial_ongoing';
+        }
+        if ($label === 'Expired trial plan') {
+            return 'trial_expired';
         }
         if (str_starts_with($label, 'Paid plan')) {
             return 'paid';
