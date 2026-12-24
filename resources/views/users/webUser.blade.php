@@ -67,7 +67,7 @@
                         </div>
 
                         <div style="padding: 0 10px 10px;">
-                            <ul class="nav nav-pills" style="display:flex;flex-wrap:wrap;gap:6px;">
+                            <div style="display:flex;flex-wrap:wrap;gap:12px;align-items:stretch;">
                                 @foreach($stageTabs as $key => $label)
                                     @php
                                         $count = (int) ($stageCounts[$key] ?? 0);
@@ -75,7 +75,7 @@
                                         $pillClass = $isActive ? 'btn-primary' : 'btn-default';
                                         $detail = $stageTabDetails[$key] ?? '';
                                     @endphp
-                                    <li class="{{ $isActive ? 'active' : '' }}" style="float:none;">
+                                    <div style="flex:1 1 180px;max-width:240px;border:1px solid {{ $isActive ? '#337ab7' : '#e5e5e5' }};border-radius:8px;padding:8px;background:{{ $isActive ? '#f4f8fc' : '#fff' }};">
                                         <a href="{{ route('web.user', array_filter([
                                                 'stage' => $key,
                                                 'from' => $from ?? null,
@@ -89,25 +89,11 @@
                                             {{ $label }}
                                             <span class="badge" style="margin-left:4px;background:{{ $isActive ? 'rgba(255,255,255,0.25)' : '#777' }};">{{ $count }}</span>
                                         </a>
-                                    </li>
+                                        @if($detail !== '')
+                                            <p class="text-muted" style="margin:8px 0 0;font-size:12px;line-height:1.4;">{{ $detail }}</p>
+                                        @endif
+                                    </div>
                                 @endforeach
-                            </ul>
-                            @if(!empty($stageTabDetails[$stage]))
-                                <div class="alert alert-info" style="margin:10px 0 0;padding:8px 12px;">
-                                    <strong>{{ $stageTabs[$stage] ?? $stage }}:</strong>
-                                    {{ $stageTabDetails[$stage] }}
-                                </div>
-                            @endif
-                            <div class="well well-sm" style="margin:10px 0 0;background:#fafafa;">
-                                <strong>What each tab means</strong>
-                                <ul style="margin:6px 0 0 18px;padding:0;">
-                                    @foreach($stageTabs as $key => $label)
-                                        <li>
-                                            <strong>{{ $label }}</strong>
-                                            — {{ $stageTabDetails[$key] ?? '' }}
-                                        </li>
-                                    @endforeach
-                                </ul>
                             </div>
                             <p class="text-muted" style="margin:8px 0 0;">
                                 Showing

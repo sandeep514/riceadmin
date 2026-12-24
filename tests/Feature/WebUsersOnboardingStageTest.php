@@ -157,7 +157,7 @@ class WebUsersOnboardingStageTest extends TestCase
         $this->assertStringContainsString('Profile completed', $html);
         $this->assertStringContainsString('Documents not uploaded', $html);
         $this->assertStringContainsString('User filled basic and personal details, but has not uploaded any documents', $html);
-        $this->assertStringContainsString('What each tab means', $html);
+        $this->assertStringContainsString('User logged in with OTP, but has not filled basic or personal details yet.', $html);
         $this->assertStringContainsString('Documents uploaded', $html);
         $this->assertStringContainsString('Trial started', $html);
         $this->assertStringContainsString('Paid plan — Monthly', $html);
