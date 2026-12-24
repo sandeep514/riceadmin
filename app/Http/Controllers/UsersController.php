@@ -677,6 +677,7 @@ class UsersController extends Controller
         }
 
         $stageTabs = $this->webOnboardingStageTabs();
+        $stageTabDetails = $this->webOnboardingStageTabDetails();
         $stageCounts = $this->webOnboardingStageCounts($from, $to, $search);
 
         // Full CSV export for the active stage + date/search filter.
@@ -724,6 +725,7 @@ class UsersController extends Controller
             'stage',
             'stageCounts',
             'stageTabs',
+            'stageTabDetails',
             'perPage'
         ));
     }
@@ -814,7 +816,7 @@ class UsersController extends Controller
      */
     private function webOnboardingStageCounts(string $from, string $to, ?string $search = null): array
     {
-        $counts = ['all' => 0, 'otp' => 0, 'profile' => 0, 'documents' => 0, 'trial' => 0, 'paid' => 0];
+        $counts = ['all' => 0, 'otp' => 0, 'profile' => 0, 'no_documents' => 0, 'documents' => 0, 'trial' => 0, 'paid' => 0];
         foreach (array_keys($counts) as $key) {
             $q = $this->webUserBaseQuery($from, $to, $search);
             $this->applyWebOnboardingStageFilter($q, $key);
@@ -863,6 +865,29 @@ class UsersController extends Controller
             $query->whereHas('getWebUserAttachment', function ($q) {
                 $this->scopeWebUserHasDocuments($q);
             });
+
+            return;
+        }
+
+        if ($stage === 'no_documents') {
+            $query->whereDoesntHave('getWebUserSubscription')
+                ->whereHas('getWebPersonalDetails')
+                ->where(function ($q) {
+                    $q->where(function ($basic) {
+                        $basic->whereNotNull('name')->where('name', '!=', '');
+                    })->orWhere(function ($basic) {
+                        $basic->whereNotNull('email')->where('email', '!=', '');
+                    })->orWhereHas('getWebPersonalDetails', function ($personal) {
+                        $personal->where(function ($inner) {
+                            $inner->whereNotNull('firstname')->where('firstname', '!=', '');
+                        })->orWhere(function ($inner) {
+                            $inner->whereNotNull('email')->where('email', '!=', '');
+                        });
+                    });
+                })
+                ->whereDoesntHave('getWebUserAttachment', function ($q) {
+                    $this->scopeWebUserHasDocuments($q);
+                });
 
             return;
         }
@@ -991,9 +1016,26 @@ class UsersController extends Controller
             'all' => 'All',
             'otp' => 'OTP login only',
             'profile' => 'Profile completed',
+            'no_documents' => 'Documents not uploaded',
             'documents' => 'Documents uploaded',
             'trial' => 'Trial started',
             'paid' => 'Paid plan',
+        ];
+    }
+
+    /**
+     * @return array<string, string> key => client-facing explanation
+     */
+    private function webOnboardingStageTabDetails(): array
+    {
+        return [
+            'all' => 'Every web user in the current date and search filters, regardless of onboarding step.',
+            'otp' => 'User logged in with OTP, but has not filled basic or personal details yet.',
+            'profile' => 'User filled personal or business details, but has not uploaded documents and has no trial or paid plan.',
+            'no_documents' => 'User filled basic and personal details, but has not uploaded any documents (PAN, GST/FSSAI, or farmer file).',
+            'documents' => 'User uploaded at least one document, but has not started a trial or paid plan.',
+            'trial' => 'User started a trial plan and has not purchased a paid plan.',
+            'paid' => 'User purchased a paid subscription.',
         ];
     }
 

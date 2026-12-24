@@ -59,6 +59,8 @@ class WebUsersOnboardingStageTest extends TestCase
         Schema::create('web_personal_details', function ($t) {
             $t->increments('id');
             $t->unsignedInteger('user_id')->nullable();
+            $t->string('firstname')->nullable();
+            $t->string('email')->nullable();
             $t->timestamps();
         });
         Schema::create('web_business_details', function ($t) {
@@ -128,7 +130,7 @@ class WebUsersOnboardingStageTest extends TestCase
             $rows[] = ['id' => $i + 1, 'name' => $name, 'user_from' => 'web', 'created_at' => $dates[$i], 'updated_at' => $dates[$i]];
         }
         DB::table('users')->insert($rows);
-        DB::table('web_personal_details')->insert(['user_id' => 2]);
+        DB::table('web_personal_details')->insert(['user_id' => 2, 'firstname' => 'Profile', 'email' => 'profile@test.local']);
         DB::table('web_user_attachment')->insert(['user_id' => 3, 'panCard' => 'uploads/pan.jpg']);
         DB::table('web_user_subscription')->insert([
             ['user_id' => 4, 'subscription_type' => 'trial', 'status' => 1],
@@ -153,6 +155,9 @@ class WebUsersOnboardingStageTest extends TestCase
         $this->assertStringContainsString('Onboarding Stage', $html);
         $this->assertStringContainsString('OTP login only', $html);
         $this->assertStringContainsString('Profile completed', $html);
+        $this->assertStringContainsString('Documents not uploaded', $html);
+        $this->assertStringContainsString('User filled basic and personal details, but has not uploaded any documents', $html);
+        $this->assertStringContainsString('What each tab means', $html);
         $this->assertStringContainsString('Documents uploaded', $html);
         $this->assertStringContainsString('Trial started', $html);
         $this->assertStringContainsString('Paid plan — Monthly', $html);
@@ -306,5 +311,31 @@ class WebUsersOnboardingStageTest extends TestCase
 
         $deactivatedNoPlan = $this->actingAs(\App\User::find(99))->get(route('view.user', 8))->getContent();
         $this->assertStringContainsString('Re-Activate this user', $deactivatedNoPlan, 'Re-Activate button must be visible even without a subscription');
+    }
+
+    public function test_documents_not_uploaded_tab_lists_profile_users_without_documents(): void
+    {
+        $this->seedStages();
+        DB::table('users')->insert([
+            ['id' => 99, 'name' => 'Admin', 'email' => 'admin@test.local', 'password' => bcrypt('secret'), 'role' => 2],
+        ]);
+        DB::table('users')->insert([
+            'id' => 9, 'name' => 'BasicOnly', 'email' => 'basic@test.local', 'user_from' => 'web',
+        ]);
+        DB::table('web_business_details')->insert([
+            'user_id' => 9, 'company_name' => 'Basic Co', 'selected_category' => 20,
+        ]);
+
+        $response = $this->actingAs(\App\User::find(99))->get(route('web.user', ['stage' => 'no_documents']));
+        $response->assertOk();
+        $html = $response->getContent();
+
+        $this->assertStringContainsString('Profile', $html);
+        $this->assertStringNotContainsString('OtpOnly', $html);
+        $this->assertStringNotContainsString('Docs</td>', $html);
+        $this->assertStringNotContainsString('Trial</td>', $html);
+        $this->assertStringNotContainsString('PaidPendingActivation', $html);
+        $this->assertStringNotContainsString('BasicOnly', $html);
+        $this->assertStringContainsString('Documents not uploaded', $html);
     }
 }

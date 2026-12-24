@@ -3,6 +3,7 @@
 @php
     $stage = $stage ?? 'all';
     $stageTabs = $stageTabs ?? ['all' => 'All'];
+    $stageTabDetails = $stageTabDetails ?? [];
     $stageCounts = $stageCounts ?? [];
     $perPage = $perPage ?? 30;
 @endphp
@@ -72,6 +73,7 @@
                                         $count = (int) ($stageCounts[$key] ?? 0);
                                         $isActive = $stage === $key;
                                         $pillClass = $isActive ? 'btn-primary' : 'btn-default';
+                                        $detail = $stageTabDetails[$key] ?? '';
                                     @endphp
                                     <li class="{{ $isActive ? 'active' : '' }}" style="float:none;">
                                         <a href="{{ route('web.user', array_filter([
@@ -82,6 +84,7 @@
                                                 'per_page' => $perPage,
                                             ])) }}"
                                            class="btn btn-sm {{ $pillClass }}"
+                                           title="{{ $detail }}"
                                            style="border-radius:16px;margin:0;">
                                             {{ $label }}
                                             <span class="badge" style="margin-left:4px;background:{{ $isActive ? 'rgba(255,255,255,0.25)' : '#777' }};">{{ $count }}</span>
@@ -89,6 +92,23 @@
                                     </li>
                                 @endforeach
                             </ul>
+                            @if(!empty($stageTabDetails[$stage]))
+                                <div class="alert alert-info" style="margin:10px 0 0;padding:8px 12px;">
+                                    <strong>{{ $stageTabs[$stage] ?? $stage }}:</strong>
+                                    {{ $stageTabDetails[$stage] }}
+                                </div>
+                            @endif
+                            <div class="well well-sm" style="margin:10px 0 0;background:#fafafa;">
+                                <strong>What each tab means</strong>
+                                <ul style="margin:6px 0 0 18px;padding:0;">
+                                    @foreach($stageTabs as $key => $label)
+                                        <li>
+                                            <strong>{{ $label }}</strong>
+                                            — {{ $stageTabDetails[$key] ?? '' }}
+                                        </li>
+                                    @endforeach
+                                </ul>
+                            </div>
                             <p class="text-muted" style="margin:8px 0 0;">
                                 Showing
                                 <strong>{{ $vendorUsers->firstItem() ?? 0 }}–{{ $vendorUsers->lastItem() ?? 0 }}</strong>
