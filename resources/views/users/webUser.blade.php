@@ -122,6 +122,7 @@
                                             <th style="text-align: center">Joined</th>
                                             <th style="text-align: center">Category </th>
                                             <th style="text-align: center">Onboarding Stage</th>
+                                            <th style="text-align: center">Documents Uploaded</th>
                                             <th style="text-align: center">SNTC Recommended</th>
                                             <th style="text-align: center">Status </th>
                                             <th style="text-align: center">Action </th>
@@ -152,6 +153,7 @@
                                                     @endphp
                                                     <span class="label {{ $stageClass }}">{{ $stageLabel }}</span>
                                                 </td>
+                                                <td style="text-align: center">{{ (int) ($v->documents_uploaded_count ?? 0) }}</td>
                                                 <td style="text-align: center">
                                                     @if($v->getWebBusinessDetails)
                                                         <x-sntc-recommended-yes-no
@@ -192,7 +194,7 @@
                                             </tr>
                                         @empty
                                             <tr>
-                                                <td colspan="9" class="text-center text-muted">No users in this onboarding stage.</td>
+                                                <td colspan="10" class="text-center text-muted">No users in this onboarding stage.</td>
                                             </tr>
                                         @endforelse
                                     </tbody>

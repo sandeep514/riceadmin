@@ -153,6 +153,7 @@ class WebUsersOnboardingStageTest extends TestCase
         $html = $response->getContent();
 
         $this->assertStringContainsString('Onboarding Stage', $html);
+        $this->assertStringContainsString('Documents Uploaded', $html);
         $this->assertStringContainsString('OTP login only', $html);
         $this->assertStringContainsString('Profile completed', $html);
         $this->assertStringContainsString('Documents not uploaded', $html);
@@ -187,7 +188,7 @@ class WebUsersOnboardingStageTest extends TestCase
         $export->assertOk();
 
         $csv = $export->streamedContent();
-        $this->assertStringContainsString('"User ID",Name,Email,Phone,"Joined At",Category,"Onboarding Stage"', $csv);
+        $this->assertStringContainsString('"User ID",Name,Email,Phone,"Joined At",Category,"Onboarding Stage","Documents Uploaded"', $csv);
         $this->assertStringContainsString('Profile completed', $csv);
         $this->assertStringContainsString('Trial started', $csv);
         $this->assertStringNotContainsString('PaidPendingActivation', $csv);
@@ -337,5 +338,25 @@ class WebUsersOnboardingStageTest extends TestCase
         $this->assertStringNotContainsString('PaidPendingActivation', $html);
         $this->assertStringNotContainsString('BasicOnly', $html);
         $this->assertStringContainsString('Documents not uploaded', $html);
+    }
+
+    public function test_documents_uploaded_count_column_counts_pan_gst_and_farmer_files(): void
+    {
+        $this->seedStages();
+        DB::table('users')->insert([
+            ['id' => 99, 'name' => 'Admin', 'email' => 'admin@test.local', 'password' => bcrypt('secret'), 'role' => 2],
+        ]);
+        DB::table('web_user_attachment')->where('user_id', 3)->update([
+            'gst_fssai' => 'gst_fssai/gst.pdf',
+            'farmer_file' => 'farmer.jpg',
+        ]);
+
+        $html = $this->actingAs(\App\User::find(99))->get(route('web.user'))->getContent();
+        $this->assertStringContainsString('Documents Uploaded', $html);
+        $this->assertMatchesRegularExpression('/Docs<\/td>.*?<td style="text-align: center">3<\/td>/s', $html);
+
+        $csv = $this->actingAs(\App\User::find(99))->get(route('web.user', ['export' => 'csv']))->streamedContent();
+        $this->assertStringContainsString('"Documents Uploaded"', $csv);
+        $this->assertStringContainsString('3,Docs,,,2026-10-10,,"Documents uploaded",3,', $csv);
     }
 }

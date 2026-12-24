@@ -99,4 +99,24 @@ class WebUserAttachment extends Model
             || ! empty($this->farmer_file)
             || ($full !== null && $full !== '');
     }
+
+    /**
+     * Count uploaded onboarding documents: PAN, farmer file, and GST/FSSAI.
+     */
+    public function uploadedDocumentsCount(): int
+    {
+        $count = 0;
+        if (! empty(trim((string) $this->panCard))) {
+            $count++;
+        }
+        if (! empty(trim((string) $this->farmer_file))) {
+            $count++;
+        }
+        $gstFssai = $this->resolveGstFssaiRelativePath();
+        if ($gstFssai !== null && $gstFssai !== '') {
+            $count++;
+        }
+
+        return $count;
+    }
 }

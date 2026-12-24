@@ -715,6 +715,7 @@ class UsersController extends Controller
             $label = $this->webUserOnboardingStage($user);
             $user->setAttribute('onboarding_stage', $label);
             $user->setAttribute('onboarding_stage_key', $this->webOnboardingStageKeyFromLabel($label));
+            $user->setAttribute('documents_uploaded_count', $this->webUserDocumentsUploadedCount($user));
         }
 
         return view('users.webUser', compact(
@@ -945,7 +946,7 @@ class UsersController extends Controller
             $out = fopen('php://output', 'w');
             fputcsv($out, [
                 'User ID', 'Name', 'Email', 'Phone', 'Joined At', 'Category', 'Onboarding Stage',
-                'SNTC Recommended', 'Status',
+                'Documents Uploaded', 'SNTC Recommended', 'Status',
             ], ',', '"', '\\');
 
             $exportQuery->orderBy('id', 'desc')->chunk(500, function ($users) use ($out) {
@@ -962,6 +963,7 @@ class UsersController extends Controller
                         $user->created_at ? \Illuminate\Support\Carbon::parse($user->created_at)->format('Y-m-d') : '',
                         (string) ($business->getCategoryDetails->category ?? ''),
                         $stage,
+                        $this->webUserDocumentsUploadedCount($user),
                         $business !== null ? (int) ($business->is_sntc_recommended ?? 0) : '',
                         $user->is_deactivated == 1
                             ? ($user->is_active_by_admin == 1 ? 'Deactivated' : 'Rejected')
@@ -992,11 +994,7 @@ class UsersController extends Controller
         }
 
         $attachment = $user->getWebUserAttachment;
-        if ($attachment !== null && (
-            ! empty(trim((string) $attachment->panCard))
-            || ! empty(trim((string) $attachment->farmer_file))
-            || ($attachment->resolveGstFssaiRelativePath() ?? '') !== ''
-        )) {
+        if ($this->webUserDocumentsUploadedCount($user) > 0) {
             return 'Documents uploaded';
         }
 
@@ -1005,6 +1003,13 @@ class UsersController extends Controller
         }
 
         return 'OTP login only';
+    }
+
+    private function webUserDocumentsUploadedCount(User $user): int
+    {
+        $attachment = $user->getWebUserAttachment;
+
+        return $attachment !== null ? $attachment->uploadedDocumentsCount() : 0;
     }
 
     /**
