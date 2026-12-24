@@ -716,6 +716,9 @@ class UsersController extends Controller
             $user->setAttribute('onboarding_stage', $label);
             $user->setAttribute('onboarding_stage_key', $this->webOnboardingStageKeyFromLabel($label));
             $user->setAttribute('documents_uploaded_count', $this->webUserDocumentsUploadedCount($user));
+            $trialWindow = $this->webUserTrialWindow($user);
+            $user->setAttribute('trial_start_display', $trialWindow['start']);
+            $user->setAttribute('trial_end_display', $trialWindow['end']);
         }
 
         return view('users.webUser', compact(
@@ -847,40 +850,12 @@ class UsersController extends Controller
 
         if ($stage === 'trial_ongoing' || $stage === 'trial_expired') {
             $today = \Illuminate\Support\Carbon::now('Asia/Kolkata')->toDateString();
-
-            $query->whereHas('getWebUserSubscription', function ($q) {
-                $q->where('subscription_type', 'trial');
-            })->whereDoesntHave('getWebUserSubscription', function ($q) {
-                $q->where(function ($inner) {
-                    $inner->whereNull('subscription_type')
-                        ->orWhere('subscription_type', '')
-                        ->orWhere('subscription_type', '!=', 'trial');
-                });
-            });
+            $this->scopeLatestWebSubscriptionIsTrial($query);
 
             if ($stage === 'trial_ongoing') {
-                $query->whereHas('getWebUserSubscription', function ($q) use ($today) {
-                    $q->where('subscription_type', 'trial')
-                        ->where(function ($inner) use ($today) {
-                            $inner->whereNull('period_end')
-                                ->orWhere('period_end', '')
-                                ->orWhereDate('period_end', '>=', $today);
-                        });
-                });
+                $this->scopeWebUserTrialIsOngoing($query, $today);
             } else {
-                $query->whereHas('getWebUserSubscription', function ($q) use ($today) {
-                    $q->where('subscription_type', 'trial')
-                        ->whereNotNull('period_end')
-                        ->where('period_end', '!=', '')
-                        ->whereDate('period_end', '<', $today);
-                })->whereDoesntHave('getWebUserSubscription', function ($q) use ($today) {
-                    $q->where('subscription_type', 'trial')
-                        ->where(function ($inner) use ($today) {
-                            $inner->whereNull('period_end')
-                                ->orWhere('period_end', '')
-                                ->orWhereDate('period_end', '>=', $today);
-                        });
-                });
+                $this->scopeWebUserTrialIsExpired($query, $today);
             }
 
             return;
@@ -913,6 +888,69 @@ class UsersController extends Controller
             $this->scopeWebUserHasDocuments($q);
         })->whereDoesntHave('getWebPersonalDetails')
             ->whereDoesntHave('getWebBusinessDetails');
+    }
+
+    private function scopeLatestWebSubscriptionIsTrial($query): void
+    {
+        $query->whereHas('getWebUserSubscription', function ($q) {
+            $this->constrainToLatestWebSubscription($q);
+            $q->where('subscription_type', 'trial');
+        });
+    }
+
+    private function constrainToLatestWebSubscription($query): void
+    {
+        $query->whereRaw(
+            'web_user_subscription.id = (select max(latest_sub.id) from web_user_subscription as latest_sub where latest_sub.user_id = web_user_subscription.user_id)'
+        );
+    }
+
+    private function scopeWebUserTrialIsOngoing($query, string $today): void
+    {
+        $query->where(function ($q) use ($today) {
+            $q->whereHas('getWebUserSubscription', function ($sub) use ($today) {
+                $this->constrainToLatestWebSubscription($sub);
+                $sub->where('subscription_type', 'trial')
+                    ->whereNotNull('period_end')
+                    ->where('period_end', '!=', '')
+                    ->whereDate('period_end', '>=', $today);
+            })->orWhere(function ($fallback) use ($today) {
+                $fallback->whereHas('getWebUserSubscription', function ($sub) {
+                    $this->constrainToLatestWebSubscription($sub);
+                    $sub->where('subscription_type', 'trial')
+                        ->where(function ($end) {
+                            $end->whereNull('period_end')->orWhere('period_end', '');
+                        });
+                })->whereNotNull('expired_on')
+                    ->where('expired_on', '!=', '')
+                    ->whereDate('expired_on', '>=', $today);
+            });
+        });
+    }
+
+    private function scopeWebUserTrialIsExpired($query, string $today): void
+    {
+        $query->where(function ($q) use ($today) {
+            $q->whereHas('getWebUserSubscription', function ($sub) use ($today) {
+                $this->constrainToLatestWebSubscription($sub);
+                $sub->where('subscription_type', 'trial')
+                    ->whereNotNull('period_end')
+                    ->where('period_end', '!=', '')
+                    ->whereDate('period_end', '<', $today);
+            })->orWhere(function ($fallback) use ($today) {
+                $fallback->whereHas('getWebUserSubscription', function ($sub) {
+                    $this->constrainToLatestWebSubscription($sub);
+                    $sub->where('subscription_type', 'trial')
+                        ->where(function ($end) {
+                            $end->whereNull('period_end')->orWhere('period_end', '');
+                        });
+                })->where(function ($expiredOn) use ($today) {
+                    $expiredOn->whereNull('expired_on')
+                        ->orWhere('expired_on', '')
+                        ->orWhereDate('expired_on', '<', $today);
+                });
+            });
+        });
     }
 
     private function scopeWebUserHasDocuments($query): void
@@ -950,7 +988,7 @@ class UsersController extends Controller
             $out = fopen('php://output', 'w');
             fputcsv($out, [
                 'User ID', 'Name', 'Email', 'Phone', 'Joined At', 'Category', 'Onboarding Stage',
-                'Documents Uploaded', 'SNTC Recommended', 'Status',
+                'Trial Start', 'Trial End', 'Documents Uploaded', 'SNTC Recommended', 'Status',
             ], ',', '"', '\\');
 
             $exportQuery->orderBy('id', 'desc')->chunk(500, function ($users) use ($out) {
@@ -958,6 +996,7 @@ class UsersController extends Controller
                     $stage = $this->webUserOnboardingStage($user);
                     $business = $user->getWebBusinessDetails;
                     $phone = $user->phone ?: $user->mobile;
+                    $trialWindow = $this->webUserTrialWindow($user);
 
                     fputcsv($out, [
                         $user->id,
@@ -967,6 +1006,8 @@ class UsersController extends Controller
                         $user->created_at ? \Illuminate\Support\Carbon::parse($user->created_at)->format('Y-m-d') : '',
                         (string) ($business->getCategoryDetails->category ?? ''),
                         $stage,
+                        $trialWindow['start'],
+                        $trialWindow['end'],
                         $this->webUserDocumentsUploadedCount($user),
                         $business !== null ? (int) ($business->is_sntc_recommended ?? 0) : '',
                         $user->is_deactivated == 1
@@ -995,7 +1036,7 @@ class UsersController extends Controller
 
         if ($type !== '') {
             if ($type === 'trial') {
-                return $this->webUserTrialIsExpired($subscription) ? 'Expired trial plan' : 'Ongoing trial plan';
+                return $this->webUserTrialIsExpired($user, $subscription) ? 'Expired trial plan' : 'Ongoing trial plan';
             }
 
             return 'Paid plan — '.ucfirst($type);
@@ -1020,16 +1061,72 @@ class UsersController extends Controller
         return $attachment !== null ? $attachment->uploadedDocumentsCount() : 0;
     }
 
-    private function webUserTrialIsExpired($subscription): bool
+    private function webUserTrialIsExpired(User $user, $subscription): bool
     {
-        $periodEnd = trim((string) ($subscription->period_end ?? ''));
-        if ($periodEnd === '') {
-            return false;
+        $periodEnd = $this->webUserTrialEffectiveEnd($user, $subscription);
+        if ($periodEnd === null) {
+            return true;
         }
 
         return \Illuminate\Support\Carbon::parse($periodEnd, 'Asia/Kolkata')
             ->startOfDay()
             ->lt(\Illuminate\Support\Carbon::now('Asia/Kolkata')->startOfDay());
+    }
+
+    private function webUserTrialEffectiveEnd(User $user, $subscription): ?string
+    {
+        $periodEnd = trim((string) ($subscription->period_end ?? ''));
+        if ($periodEnd !== '') {
+            return $periodEnd;
+        }
+
+        $expiredOn = trim((string) ($user->expired_on ?? ''));
+
+        return $expiredOn !== '' ? $expiredOn : null;
+    }
+
+    /**
+     * @return array{start: string, end: string}
+     */
+    private function webUserTrialWindow(User $user): array
+    {
+        $subscription = $user->getWebUserSubscription;
+        $type = $subscription !== null ? (string) ($subscription->subscription_type ?? '') : '';
+        if ($subscription === null || $type !== 'trial') {
+            return ['start' => '', 'end' => ''];
+        }
+
+        $startRaw = trim((string) ($subscription->created_at ?? ''));
+        if ($startRaw === '') {
+            $startRaw = trim((string) ($subscription->period_start ?? ''));
+        }
+
+        $endRaw = (string) ($this->webUserTrialEffectiveEnd($user, $subscription) ?? '');
+
+        return [
+            'start' => $this->formatWebUserTrialDateTime($startRaw, true),
+            'end' => $this->formatWebUserTrialDateTime($endRaw, false),
+        ];
+    }
+
+    private function formatWebUserTrialDateTime(string $value, bool $withTime): string
+    {
+        $value = trim($value);
+        if ($value === '') {
+            return '';
+        }
+
+        try {
+            $date = \Illuminate\Support\Carbon::parse($value, 'Asia/Kolkata')->timezone('Asia/Kolkata');
+        } catch (\Throwable $e) {
+            return $value;
+        }
+
+        if ($withTime || preg_match('/\d{2}:\d{2}/', $value) === 1) {
+            return $date->format('d-m-Y H:i');
+        }
+
+        return $date->format('d-m-Y');
     }
 
     /**

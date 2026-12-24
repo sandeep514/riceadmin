@@ -122,6 +122,8 @@
                                             <th style="text-align: center">Joined</th>
                                             <th style="text-align: center">Category </th>
                                             <th style="text-align: center">Onboarding Stage</th>
+                                            <th style="text-align: center">Trial Start</th>
+                                            <th style="text-align: center">Trial End</th>
                                             <th style="text-align: center">Documents Uploaded</th>
                                             <th style="text-align: center">SNTC Recommended</th>
                                             <th style="text-align: center">Status </th>
@@ -154,6 +156,8 @@
                                                     @endphp
                                                     <span class="label {{ $stageClass }}">{{ $stageLabel }}</span>
                                                 </td>
+                                                <td style="text-align: center">{{ ($v->trial_start_display ?? '') !== '' ? $v->trial_start_display : '—' }}</td>
+                                                <td style="text-align: center">{{ ($v->trial_end_display ?? '') !== '' ? $v->trial_end_display : '—' }}</td>
                                                 <td style="text-align: center">{{ (int) ($v->documents_uploaded_count ?? 0) }}</td>
                                                 <td style="text-align: center">
                                                     @if($v->getWebBusinessDetails)
@@ -195,7 +199,7 @@
                                             </tr>
                                         @empty
                                             <tr>
-                                                <td colspan="10" class="text-center text-muted">No users in this onboarding stage.</td>
+                                                <td colspan="12" class="text-center text-muted">No users in this onboarding stage.</td>
                                             </tr>
                                         @endforelse
                                     </tbody>
