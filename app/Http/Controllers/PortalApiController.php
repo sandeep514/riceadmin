@@ -745,6 +745,7 @@ class PortalApiController extends Controller
         }
 
         $this->ensureUsdEmailTwoYearTrial($user);
+        $user = $this->copyRegisteredUsdProfileOntoPortalUser($user);
 
         $userId = (int) $user->id;
         $platform = $this->resolveLoginPlatform($request);
@@ -1229,6 +1230,8 @@ class PortalApiController extends Controller
             }
         }
 
+        $this->applyPortalUsdRegistrationFields($request, $user_id);
+
         return response()->json(['status' => true, 'message' => 'user details added successfully', 'data' => ['personalDetails' => $personalDetails, 'businessDetails' => $businessDetails]], 200);
     }
 
@@ -1544,6 +1547,7 @@ class PortalApiController extends Controller
                 return response()->json(['status' => false, 'message' => 'User not found', 'data' => []], 404);
             }
 
+            $userModel = $this->copyRegisteredUsdProfileOntoPortalUser($userModel);
             $this->hydratePersonalLocationRelations($userModel->getWebPersonalDetails);
 
             $user = $userModel->toArray();
@@ -2458,7 +2462,187 @@ class PortalApiController extends Controller
      */
     private function portalUserHasBasicProfileDetails(User $user): bool
     {
-        return $user->getWebPersonalDetails != null || $user->getWebBusinessDetails != null;
+        if ($user->getWebPersonalDetails != null || $user->getWebBusinessDetails != null) {
+            return true;
+        }
+
+        return $this->userHasUsdRegistration($user);
+    }
+
+    /**
+     * Rest-of-world registration is stored on the user row (company, USD role, country, bag category),
+     * not only on the India web profile tables.
+     */
+    private function userHasUsdRegistration(User $user): bool
+    {
+        return trim((string) ($user->companyname ?? '')) !== ''
+            && (int) ($user->usd_role ?? 0) !== 0;
+    }
+
+    /**
+     * Copy a previously saved rest-of-world registration onto the portal user
+     * so logout/login can skip the registration form.
+     */
+    private function copyRegisteredUsdProfileOntoPortalUser(User $portalUser): User
+    {
+        if ((int) ($portalUser->userType ?? 0) !== 2 || ! $this->portalUserIsUsdMarket($portalUser)) {
+            return $portalUser;
+        }
+
+        $email = strtolower(trim((string) ($portalUser->email ?? '')));
+        if ($email === '' && $this->portalIdentifierIsEmail(trim((string) $portalUser->mobile))) {
+            $email = strtolower(trim((string) $portalUser->mobile));
+        }
+
+        $source = $email !== '' ? $this->findRegisteredUsdAppUser($email) : null;
+        $update = [];
+
+        $copyIfBlank = function (string $column, $value) use (&$update, $portalUser): void {
+            if (! Schema::hasColumn('users', $column)) {
+                return;
+            }
+            $current = trim((string) ($portalUser->{$column} ?? ''));
+            $incoming = is_string($value) ? trim($value) : $value;
+            if ($current === '' && $incoming !== null && $incoming !== '') {
+                $update[$column] = $incoming;
+            }
+        };
+
+        if ($source) {
+            $copyIfBlank('name', $source->name);
+            $copyIfBlank('companyname', $source->companyname);
+            $copyIfBlank('country', $source->country);
+            $copyIfBlank('zip_code', $source->zip_code);
+            $copyIfBlank('import_port', $source->import_port);
+            $copyIfBlank('address', $source->address);
+            $copyIfBlank('contact_person_name', $source->contact_person_name);
+            if (Schema::hasColumn('users', 'usd_role')
+                && (int) ($portalUser->usd_role ?? 0) === 0
+                && (int) ($source->usd_role ?? 0) !== 0) {
+                $update['usd_role'] = (int) $source->usd_role;
+            }
+            if (Schema::hasColumn('users', 'bagCategory')
+                && (int) ($portalUser->bagCategory ?? 0) === 0
+                && (int) ($source->bagCategory ?? 0) !== 0) {
+                $update['bagCategory'] = (int) $source->bagCategory;
+            }
+            if ((int) ($portalUser->role ?? 0) === 0 && (int) ($source->usd_role ?? 0) !== 0) {
+                $update['role'] = (int) $source->usd_role;
+            }
+        }
+
+        $businessName = trim((string) (optional($portalUser->getWebBusinessDetails)->company_name ?? ''));
+        if ($businessName !== '') {
+            $copyIfBlank('companyname', $businessName);
+        }
+        if (Schema::hasColumn('users', 'usd_role')
+            && (int) ($portalUser->usd_role ?? 0) === 0
+            && ! isset($update['usd_role'])) {
+            $role = (int) ($portalUser->role ?? 0);
+            if (in_array($role, [5, 6, 7, 8], true)) {
+                $update['usd_role'] = $role;
+            }
+        }
+
+        if ($update !== []) {
+            $portalUser->update($update);
+        }
+
+        return $portalUser;
+    }
+
+    private function findRegisteredUsdAppUser(string $email): ?User
+    {
+        $email = strtolower(trim($email));
+        if ($email === '' || ! $this->portalIdentifierIsEmail($email)) {
+            return null;
+        }
+
+        return User::query()
+            ->where('userType', 1)
+            ->where(function ($q) use ($email) {
+                $q->whereRaw('LOWER(email) = ?', [$email])
+                    ->orWhereRaw('LOWER(mobile) = ?', [$email]);
+            })
+            ->orderByDesc('id')
+            ->get()
+            ->first(function (User $user) {
+                return $this->userHasUsdRegistration($user);
+            });
+    }
+
+    private function applyPortalUsdRegistrationFields(Request $request, int $userId): void
+    {
+        $user = User::where('id', $userId)->where('userType', 2)->first();
+        if (! $user) {
+            return;
+        }
+
+        $explicit = $request->filled('companyname')
+            || $request->filled('company_name')
+            || $request->filled('usd_role')
+            || $request->filled('userState')
+            || $request->filled('country')
+            || ($request->has('bagCategory') && $request->input('bagCategory') !== null && $request->input('bagCategory') !== '');
+
+        if (! $explicit && ! $this->portalUserIsUsdMarket($user)) {
+            return;
+        }
+
+        $update = [];
+        if ($request->filled('name') && Schema::hasColumn('users', 'name')) {
+            $update['name'] = trim((string) $request->input('name'));
+        }
+        if (Schema::hasColumn('users', 'companyname')) {
+            if ($request->filled('companyname')) {
+                $update['companyname'] = trim((string) $request->input('companyname'));
+            } elseif ($request->filled('company_name')) {
+                $update['companyname'] = trim((string) $request->input('company_name'));
+            } elseif (trim((string) ($user->companyname ?? '')) === '') {
+                $businessName = trim((string) (optional($user->getWebBusinessDetails)->company_name ?? ''));
+                if ($businessName !== '') {
+                    $update['companyname'] = $businessName;
+                }
+            }
+        }
+        if ($request->filled('country') && Schema::hasColumn('users', 'country')) {
+            $update['country'] = trim((string) $request->input('country'));
+        }
+        if (Schema::hasColumn('users', 'bagCategory')
+            && $request->has('bagCategory')
+            && $request->input('bagCategory') !== null
+            && $request->input('bagCategory') !== '') {
+            $update['bagCategory'] = (int) $request->input('bagCategory');
+        }
+
+        $usdRole = $this->usdRoleFromRequest($request);
+        if ($usdRole !== null && $usdRole !== 0 && Schema::hasColumn('users', 'usd_role')) {
+            $update['usd_role'] = $usdRole;
+            if ((int) ($user->role ?? 0) === 0) {
+                $update['role'] = $usdRole;
+            }
+        }
+
+        if ($update !== []) {
+            $user->update($update);
+        }
+    }
+
+    private function usdRoleFromRequest(Request $request): ?int
+    {
+        if ($request->filled('usd_role')) {
+            return (int) $request->input('usd_role');
+        }
+
+        $state = strtolower(trim((string) $request->input('userState', '')));
+        $map = [
+            'buyer' => 5,
+            'supplier' => 6,
+            'broker' => 7,
+            'guest' => 8,
+        ];
+
+        return $map[$state] ?? null;
     }
 
     /**
@@ -2650,7 +2834,7 @@ class PortalApiController extends Controller
     /**
      * Expire session + CSRF cookies so the browser removes them (path/domain/secure/samesite must match how they were set).
      */
-    private function withExpiredWebAuthCookies(Response $response): Response
+    private function withExpiredWebAuthCookies(\Symfony\Component\HttpFoundation\Response $response): \Symfony\Component\HttpFoundation\Response
     {
         $path = config('session.path') ?: '/';
         $domain = config('session.domain');
