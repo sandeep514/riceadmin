@@ -158,6 +158,8 @@ class WebUsersOnboardingStageTest extends TestCase
         $this->assertStringContainsString('Trial Start', $html);
         $this->assertStringContainsString('Trial End', $html);
         $this->assertStringContainsString('Documents Uploaded', $html);
+        $this->assertStringContainsString('Pending approval', $html);
+        $this->assertStringContainsString('User added personal details, business details, uploaded documents, and started a trial, but admin has not approved them yet.', $html);
         $this->assertStringContainsString('OTP login only', $html);
         $this->assertStringContainsString('Profile completed', $html);
         $this->assertStringNotContainsString('Documents not uploaded', $html);
@@ -451,6 +453,78 @@ class WebUsersOnboardingStageTest extends TestCase
         $this->assertStringContainsString('LatestTrialExpired', $expiredPayload);
         $this->assertStringNotContainsString('15-10-2026', $expiredPayload);
         $this->assertStringNotContainsString('ExpiredThenPaid', $expiredPayload);
+    }
+
+    public function test_pending_approval_tab_lists_complete_unapproved_trial_users(): void
+    {
+        $this->seedStages();
+        DB::table('users')->insert([
+            ['id' => 99, 'name' => 'Admin', 'email' => 'admin@test.local', 'password' => bcrypt('secret'), 'role' => 2],
+        ]);
+
+        DB::table('users')->insert([
+            ['id' => 20, 'name' => 'ReadyForApproval', 'user_from' => 'web', 'is_active_by_admin' => 0, 'is_deactivated' => 0, 'created_at' => '2026-10-18 12:00:00'],
+            ['id' => 21, 'name' => 'ApprovedComplete', 'user_from' => 'web', 'is_active_by_admin' => 1, 'is_deactivated' => 0, 'created_at' => '2026-10-18 13:00:00'],
+            ['id' => 22, 'name' => 'RejectedComplete', 'user_from' => 'web', 'is_active_by_admin' => 0, 'is_deactivated' => 1, 'created_at' => '2026-10-18 14:00:00'],
+            ['id' => 23, 'name' => 'MissingBusiness', 'user_from' => 'web', 'is_active_by_admin' => 0, 'is_deactivated' => 0, 'created_at' => '2026-10-18 15:00:00'],
+            ['id' => 24, 'name' => 'ExpiredReady', 'user_from' => 'web', 'is_active_by_admin' => 0, 'is_deactivated' => 0, 'created_at' => '2026-10-18 16:00:00'],
+            ['id' => 25, 'name' => 'TrialNoDocuments', 'user_from' => 'web', 'is_active_by_admin' => 0, 'is_deactivated' => 0, 'created_at' => '2026-10-18 17:00:00'],
+        ]);
+        DB::table('web_personal_details')->insert([
+            ['user_id' => 20, 'firstname' => 'Ready', 'email' => 'ready@test.local'],
+            ['user_id' => 21, 'firstname' => 'Approved', 'email' => 'approved@test.local'],
+            ['user_id' => 22, 'firstname' => 'Rejected', 'email' => 'rejected@test.local'],
+            ['user_id' => 23, 'firstname' => 'MissingBiz', 'email' => 'missingbiz@test.local'],
+            ['user_id' => 24, 'firstname' => 'Expired', 'email' => 'expiredready@test.local'],
+            ['user_id' => 25, 'firstname' => 'NoDocs', 'email' => 'nodocs@test.local'],
+        ]);
+        DB::table('web_business_details')->insert([
+            ['user_id' => 20, 'company_name' => 'Ready Co', 'selected_category' => 20],
+            ['user_id' => 21, 'company_name' => 'Approved Co', 'selected_category' => 20],
+            ['user_id' => 22, 'company_name' => 'Rejected Co', 'selected_category' => 20],
+            ['user_id' => 24, 'company_name' => 'Expired Co', 'selected_category' => 20],
+            ['user_id' => 25, 'company_name' => 'NoDocs Co', 'selected_category' => 20],
+        ]);
+        DB::table('web_user_attachment')->insert([
+            ['user_id' => 20, 'panCard' => 'uploads/ready-pan.jpg'],
+            ['user_id' => 21, 'panCard' => 'uploads/approved-pan.jpg'],
+            ['user_id' => 22, 'panCard' => 'uploads/rejected-pan.jpg'],
+            ['user_id' => 23, 'panCard' => 'uploads/missingbiz-pan.jpg'],
+            ['user_id' => 24, 'panCard' => 'uploads/expired-pan.jpg'],
+        ]);
+        DB::table('web_user_subscription')->insert([
+            ['user_id' => 20, 'subscription_type' => 'trial', 'status' => 1, 'period_start' => now()->subDays(3)->toDateString(), 'period_end' => now()->addDays(27)->toDateString(), 'created_at' => now()->subDays(3)->format('Y-m-d H:i:s')],
+            ['user_id' => 21, 'subscription_type' => 'trial', 'status' => 1, 'period_start' => now()->subDays(3)->toDateString(), 'period_end' => now()->addDays(27)->toDateString(), 'created_at' => now()->subDays(3)->format('Y-m-d H:i:s')],
+            ['user_id' => 22, 'subscription_type' => 'trial', 'status' => 1, 'period_start' => now()->subDays(3)->toDateString(), 'period_end' => now()->addDays(27)->toDateString(), 'created_at' => now()->subDays(3)->format('Y-m-d H:i:s')],
+            ['user_id' => 23, 'subscription_type' => 'trial', 'status' => 1, 'period_start' => now()->subDays(3)->toDateString(), 'period_end' => now()->addDays(27)->toDateString(), 'created_at' => now()->subDays(3)->format('Y-m-d H:i:s')],
+            ['user_id' => 24, 'subscription_type' => 'trial', 'status' => 1, 'period_start' => now()->subDays(40)->toDateString(), 'period_end' => now()->subDays(10)->toDateString(), 'created_at' => now()->subDays(40)->format('Y-m-d H:i:s')],
+            ['user_id' => 25, 'subscription_type' => 'trial', 'status' => 1, 'period_start' => now()->subDays(3)->toDateString(), 'period_end' => now()->addDays(27)->toDateString(), 'created_at' => now()->subDays(3)->format('Y-m-d H:i:s')],
+        ]);
+
+        $response = $this->actingAs(\App\User::find(99))->get(route('web.user', ['stage' => 'pending_approval']));
+        $response->assertOk();
+        $html = $response->getContent();
+        $this->assertStringContainsString('in <strong>Pending approval</strong>', $html);
+        $this->assertStringContainsString('User added personal details, business details, uploaded documents, and started a trial, but admin has not approved them yet.', $html);
+
+        $payload = json_encode($this->webUsersAjax(['stage' => 'pending_approval'])->json('data'), JSON_UNESCAPED_UNICODE);
+        $this->assertStringContainsString('ReadyForApproval', $payload);
+        $this->assertStringContainsString('ExpiredReady', $payload);
+        $this->assertStringNotContainsString('ApprovedComplete', $payload);
+        $this->assertStringNotContainsString('RejectedComplete', $payload);
+        $this->assertStringNotContainsString('MissingBusiness', $payload);
+        $this->assertStringNotContainsString('TrialNoDocuments', $payload);
+        $this->assertStringNotContainsString('OtpOnly', $payload);
+        $this->assertStringNotContainsString('Profile', $payload);
+        $this->assertStringNotContainsString('Docs', $payload);
+        $this->assertStringNotContainsString('PaidPendingActivation', $payload);
+        $this->assertStringNotContainsString('PaidActive', $payload);
+
+        $csv = $this->actingAs(\App\User::find(99))->get(route('web.user', ['stage' => 'pending_approval', 'export' => 'csv']))->streamedContent();
+        $this->assertStringContainsString('ReadyForApproval', $csv);
+        $this->assertStringContainsString('ExpiredReady', $csv);
+        $this->assertStringNotContainsString('ApprovedComplete', $csv);
+        $this->assertStringNotContainsString('TrialNoDocuments', $csv);
     }
 
     private function webUsersAjax(array $query = [])

@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\User;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\Schema;
 
 class WebUserListService
 {
@@ -46,6 +47,7 @@ class WebUserListService
     {
         return [
             'all' => 'All',
+            'pending_approval' => 'Pending approval',
             'otp' => 'OTP login only',
             'profile' => 'Profile completed',
             'documents' => 'Documents uploaded',
@@ -62,6 +64,7 @@ class WebUserListService
     {
         return [
             'all' => 'Every web user in the current date and search filters, regardless of onboarding step.',
+            'pending_approval' => 'User added personal details, business details, uploaded documents, and started a trial, but admin has not approved them yet.',
             'otp' => 'User logged in with OTP, but has not filled basic or personal details yet.',
             'profile' => 'User filled personal or business details, but has not uploaded any documents (PAN, GST/FSSAI, or farmer file) and has no trial or paid plan.',
             'documents' => 'User uploaded at least one document, but has not started a trial or paid plan.',
@@ -76,7 +79,7 @@ class WebUserListService
      */
     public function stageCounts(string $from, string $to, ?string $search = null): array
     {
-        $counts = ['all' => 0, 'otp' => 0, 'profile' => 0, 'documents' => 0, 'trial_ongoing' => 0, 'trial_expired' => 0, 'paid' => 0];
+        $counts = ['all' => 0, 'pending_approval' => 0, 'otp' => 0, 'profile' => 0, 'documents' => 0, 'trial_ongoing' => 0, 'trial_expired' => 0, 'paid' => 0];
         foreach (array_keys($counts) as $key) {
             $q = $this->baseQuery($from, $to, $search);
             $this->applyStageFilter($q, $key);
@@ -176,6 +179,12 @@ class WebUserListService
     public function applyStageFilter($query, string $stage): void
     {
         if ($stage === 'all') {
+            return;
+        }
+
+        if ($stage === 'pending_approval') {
+            $this->scopeReadyForAdminApproval($query);
+
             return;
         }
 
@@ -347,6 +356,30 @@ class WebUserListService
         }
 
         return $date->format('d-m-Y');
+    }
+
+    /**
+     * Users who finished onboarding (personal + business + documents + trial)
+     * and are still waiting for admin approval.
+     */
+    private function scopeReadyForAdminApproval($query): void
+    {
+        $this->scopeHasTrialWithoutPaidPlan($query);
+
+        $query->whereHas('getWebPersonalDetails')
+            ->whereHas('getWebBusinessDetails')
+            ->whereHas('getWebUserAttachment', function ($q) {
+                $this->scopeHasDocuments($q);
+            })
+            ->where(function ($a) {
+                $a->whereNull('is_active_by_admin')->orWhere('is_active_by_admin', 0);
+            });
+
+        if (Schema::hasColumn('users', 'is_deactivated')) {
+            $query->where(function ($d) {
+                $d->whereNull('is_deactivated')->orWhere('is_deactivated', 0);
+            });
+        }
     }
 
     private function scopeHasTrialWithoutPaidPlan($query): void
