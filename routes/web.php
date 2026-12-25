@@ -1171,6 +1171,8 @@ Route::group(['prefix'=>'administrator'], function(){
 
 
     Route::get('web/users' , ['as' => 'web.user' , 'uses' => 'UsersController@webusers']);
+    Route::post('web/users/account-updates/read-all' , ['as' => 'web.user.account-updates.read-all' , 'uses' => 'UsersController@markAllWebUserAccountUpdatesRead']);
+    Route::post('web/users/account-updates/{id}/read' , ['as' => 'web.user.account-updates.read' , 'uses' => 'UsersController@markWebUserAccountUpdateRead'])->whereNumber('id');
     Route::get('mark/as/viewed' , ['as' => 'mark.as.viewed' , 'uses' => 'UsersController@markAsViewed']);
 
     Route::get('activity/last-login-users', ['as' => 'activity.last-login-users', 'uses' => 'ActivityLogController@lastLoginUsers']);

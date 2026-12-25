@@ -130,6 +130,9 @@
                     if( res.count > 0 ){
                         $('#hasNewUser').css({'display' : 'block'})
                     }
+                    if( res.update_count > 0 ){
+                        $('#webUserUpdateCount').text(res.update_count).css({'display' : 'inline-block'})
+                    }
                 },
                 error : function(err){
 

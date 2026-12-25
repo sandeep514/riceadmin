@@ -6,6 +6,7 @@ use App\DataTables\UsersDataTable;
 use App\DataTables\AllUsersDatatable;
 use App\DataTables\VendorsDatatable;
 use App\DataTables\WebUsersDatatable;
+use App\Services\WebUserAdminNotificationService;
 use App\Services\WebUserListService;
 use App\Http\Requests\UserRequest;
 use App\Services\UserService;
@@ -676,6 +677,9 @@ class UsersController extends Controller
         $stageTabs = $list->stageTabs();
         $stageTabDetails = $list->stageTabDetails();
         $stageCounts = $list->stageCounts($from, $to, $search);
+        $accountUpdates = app(WebUserAdminNotificationService::class);
+        $accountUpdateNotifications = $accountUpdates->recentForAdmin();
+        $accountUpdateUnreadCount = $accountUpdates->unreadCount();
 
         if ($export === 'csv') {
             return $this->exportWebUsersCsv($list->listQuery($from, $to, $search, $stage), $from, $to, $stage);
@@ -688,8 +692,26 @@ class UsersController extends Controller
             'stage',
             'stageCounts',
             'stageTabs',
-            'stageTabDetails'
+            'stageTabDetails',
+            'accountUpdateNotifications',
+            'accountUpdateUnreadCount'
         ));
+    }
+
+    public function markWebUserAccountUpdateRead($id)
+    {
+        app(WebUserAdminNotificationService::class)->markRead((int) $id);
+        Session::flash('success', 'Success|Account update marked as read');
+
+        return back();
+    }
+
+    public function markAllWebUserAccountUpdatesRead()
+    {
+        app(WebUserAdminNotificationService::class)->markAllRead();
+        Session::flash('success', 'Success|Account update notifications marked as read');
+
+        return back();
     }
 
     private function webUserBaseQuery(string $from, string $to, ?string $search = null)

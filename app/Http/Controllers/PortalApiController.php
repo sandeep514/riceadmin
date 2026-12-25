@@ -98,6 +98,7 @@ use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Facades\Validator;
 use App\Support\ClientPlatform;
 use App\Services\PaymentInvoiceService;
+use App\Services\WebUserAdminNotificationService;
 use App\Services\WelcomeRegistrationMailService;
 use App\Support\QueuedMail;
 use Illuminate\Http\Response;
@@ -443,6 +444,8 @@ class PortalApiController extends Controller
             return response()->json(['status' => false, 'message' => 'User not found.'], 404);
         }
 
+        $hadSavedProfile = app(WebUserAdminNotificationService::class)->userHasSavedProfile($userId);
+
         $chunkFile = $request->file('file');
         if (! $chunkFile instanceof UploadedFile || ! $chunkFile->isValid()) {
             return response()->json(['status' => false, 'message' => 'Invalid chunk upload.'], 422);
@@ -509,6 +512,9 @@ class PortalApiController extends Controller
                     return response()->json(['status' => false, 'message' => 'PAN file must be jpeg, jpg, png, or pdf.'], 422);
                 }
                 WebUserAttachment::updateOrCreate(['user_id' => $userId], ['panCard' => $stored]);
+                if ($hadSavedProfile) {
+                    $this->notifyAdminOfAccountUpdate($userId, [WebUserAdminNotificationService::SECTION_DOCUMENTS]);
+                }
                 $urlKey = 'pan';
             } else {
                 $basePath = public_path('webPortal/' . $userId . '/attachments/gst_fssai');
@@ -526,6 +532,9 @@ class PortalApiController extends Controller
                         'fssaiCard' => null,
                     ]
                 );
+                if ($hadSavedProfile) {
+                    $this->notifyAdminOfAccountUpdate($userId, [WebUserAdminNotificationService::SECTION_DOCUMENTS]);
+                }
                 $urlKey = 'gst_fssai';
             }
 
@@ -1232,7 +1241,32 @@ class PortalApiController extends Controller
 
         $this->applyPortalUsdRegistrationFields($request, $user_id);
 
+        if ($accountType !== 'new') {
+            $changedSections = [];
+            if ($hasPersonalPayload || $avatarFile instanceof UploadedFile) {
+                $changedSections[] = WebUserAdminNotificationService::SECTION_PERSONAL;
+            }
+            if ($rawBusiness !== []) {
+                $changedSections[] = WebUserAdminNotificationService::SECTION_BUSINESS;
+            }
+            $gstUploaded = $this->portalDocumentsUploadedFile($request, 'gst_fssai_file')
+                ?? $this->portalDocumentsUploadedFile($request, 'gst_file')
+                ?? $this->portalDocumentsUploadedFile($request, 'fssai_file');
+            if ($panFile !== null || $farmerFile !== null || $gstUploaded !== null) {
+                $changedSections[] = WebUserAdminNotificationService::SECTION_DOCUMENTS;
+            }
+            $this->notifyAdminOfAccountUpdate($user_id, $changedSections);
+        }
+
         return response()->json(['status' => true, 'message' => 'user details added successfully', 'data' => ['personalDetails' => $personalDetails, 'businessDetails' => $businessDetails]], 200);
+    }
+
+    /**
+     * @param  list<string>  $sections
+     */
+    private function notifyAdminOfAccountUpdate(int $userId, array $sections): void
+    {
+        app(WebUserAdminNotificationService::class)->recordAccountUpdate($userId, $sections);
     }
 
     /**
@@ -1920,6 +1954,7 @@ class PortalApiController extends Controller
             }
 
             $attachment->update(['panCard' => null]);
+            $this->notifyAdminOfAccountUpdate($userId, [WebUserAdminNotificationService::SECTION_DOCUMENTS]);
 
             return response()->json([
                 'status' => true,
@@ -1962,6 +1997,7 @@ class PortalApiController extends Controller
             'gstCard' => null,
             'fssaiCard' => null,
         ]);
+        $this->notifyAdminOfAccountUpdate($userId, [WebUserAdminNotificationService::SECTION_DOCUMENTS]);
 
         return response()->json([
             'status' => true,

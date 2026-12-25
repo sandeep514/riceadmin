@@ -787,7 +787,7 @@
             <li class="{{ (in_array($currentRoute,['web.user']))?'active':'' }}">
                 <a href="{{ route('web.user') }}">
                     <i class="fa fa-address-card-o"></i> 
-                    <span style="display: inline-flex;">Web Users &nbsp; <div style="background: white; height: 10px;width: 10px;border-radius: 100px;display: none;" id="hasNewUser"></div></span>
+                    <span style="display: inline-flex;align-items:center;">Web Users &nbsp; <div style="background: white; height: 10px;width: 10px;border-radius: 100px;display: none;" id="hasNewUser"></div> <span id="webUserUpdateCount" style="display:none;margin-left:6px;background:#f39c12;color:#fff;border-radius:10px;padding:0 6px;font-size:11px;line-height:18px;"></span></span>
                 </a>
             </li>
             <li class="{{ in_array($currentRoute, ['vendor-bulk-import', 'vendor-bulk-import.sample', 'vendor-bulk-import.import'], true) ? 'active' : '' }}">

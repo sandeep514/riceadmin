@@ -5,6 +5,8 @@
     $stageTabs = $stageTabs ?? ['all' => 'All'];
     $stageTabDetails = $stageTabDetails ?? [];
     $stageCounts = $stageCounts ?? [];
+    $accountUpdateNotifications = $accountUpdateNotifications ?? collect();
+    $accountUpdateUnreadCount = (int) ($accountUpdateUnreadCount ?? 0);
 @endphp
     <div class="content-wrapper">
         <section class="content-header">
@@ -21,6 +23,72 @@
         <section class="content">
             <div class="row">
                 <div class="col-xs-12">
+                    <div class="box" id="web-user-account-updates">
+                        <div class="box-header">
+                            <h3 class="box-title">
+                                Account updates
+                                @if($accountUpdateUnreadCount > 0)
+                                    <span class="badge" style="background:#f39c12;">{{ $accountUpdateUnreadCount }}</span>
+                                @endif
+                            </h3>
+                            @if($accountUpdateUnreadCount > 0)
+                                <form method="POST" action="{{ route('web.user.account-updates.read-all') }}" style="display:inline-block;margin-left:10px;">
+                                    @csrf
+                                    <button type="submit" class="btn btn-default btn-xs">Mark all as read</button>
+                                </form>
+                            @endif
+                        </div>
+                        <div class="box-body">
+                            <p class="text-muted" style="margin-top:0;">Shown when a web user updates personal details, business details, or documents. Each row includes that user's current stage.</p>
+                            @if($accountUpdateNotifications->isEmpty())
+                                <p class="text-muted" style="margin-bottom:0;">No account updates yet.</p>
+                            @else
+                                <div class="table-responsive">
+                                    <table class="table table-bordered table-striped" id="web-user-account-updates-table">
+                                        <thead>
+                                            <tr>
+                                                <th>User</th>
+                                                <th>Update</th>
+                                                <th>Stage</th>
+                                                <th>When</th>
+                                                <th>Status</th>
+                                                <th></th>
+                                            </tr>
+                                        </thead>
+                                        <tbody>
+                                            @foreach($accountUpdateNotifications as $notification)
+                                                <tr class="{{ $notification['is_read'] ? '' : 'warning' }}">
+                                                    <td>
+                                                        <a href="{{ route('view.user', $notification['user_id']) }}">{{ $notification['name'] }}</a>
+                                                        <div class="text-muted" style="font-size:12px;">
+                                                            #{{ $notification['user_id'] }}
+                                                            @if($notification['email'] !== '')
+                                                                · {{ $notification['email'] }}
+                                                            @elseif($notification['mobile'] !== '')
+                                                                · {{ $notification['mobile'] }}
+                                                            @endif
+                                                        </div>
+                                                    </td>
+                                                    <td>{{ $notification['message'] }}</td>
+                                                    <td>{{ $notification['stage'] }}</td>
+                                                    <td>{{ $notification['updated_at'] }}</td>
+                                                    <td>{{ $notification['is_read'] ? 'Read' : 'Unread' }}</td>
+                                                    <td>
+                                                        @if(! $notification['is_read'])
+                                                            <form method="POST" action="{{ route('web.user.account-updates.read', $notification['id']) }}">
+                                                                @csrf
+                                                                <button type="submit" class="btn btn-default btn-xs">Mark as read</button>
+                                                            </form>
+                                                        @endif
+                                                    </td>
+                                                </tr>
+                                            @endforeach
+                                        </tbody>
+                                    </table>
+                                </div>
+                            @endif
+                        </div>
+                    </div>
                     <div class="box">
                         <div class="box-header">
                             <h3 class="box-title">List of web users</h3>

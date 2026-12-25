@@ -10339,7 +10339,8 @@ if (!file_exists('uploads')) {
     public function adminIsViewedByAdmin()
     {
         $hasUnattendedUser = User::where(['user_from' => 'web', 'is_viewed_by_admin' => 0])->count();
-        return response()->json([ 'status' => true , 'message' => 'count get successfully' , 'count' => $hasUnattendedUser ] , 200);
+        $accountUpdateCount = app(\App\Services\WebUserAdminNotificationService::class)->unreadCount();
+        return response()->json([ 'status' => true , 'message' => 'count get successfully' , 'count' => $hasUnattendedUser , 'update_count' => $accountUpdateCount ] , 200);
     }
 
     /**
