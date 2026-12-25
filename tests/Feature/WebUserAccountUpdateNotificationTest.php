@@ -96,6 +96,7 @@ class WebUserAccountUpdateNotificationTest extends TestCase
             $t->string('changed_sections', 80);
             $t->string('stage_label', 80)->nullable();
             $t->string('message', 255);
+            $t->longText('changes')->nullable();
             $t->unsignedTinyInteger('is_read')->default(0);
             $t->timestamp('read_at')->nullable();
             $t->timestamps();
@@ -168,20 +169,52 @@ class WebUserAccountUpdateNotificationTest extends TestCase
         $this->assertNotNull($notification);
         $this->assertSame(0, (int) $notification->is_read);
         $this->assertSame('personal,business', $notification->changed_sections);
-        $this->assertSame('Updated personal details and business details', $notification->message);
+        $this->assertSame('Updated personal details and business details (2 fields)', $notification->message);
         $this->assertSame('Ongoing trial plan', $notification->stage_label);
+        $changes = collect($notification->changes)->keyBy('field');
+        $this->assertSame('Buyer', $changes['lastname']['old']);
+        $this->assertSame('Updated', $changes['lastname']['new']);
+        $this->assertSame('Anita Rice', $changes['company_name']['old']);
+        $this->assertSame('Anita Rice Exports', $changes['company_name']['new']);
 
         $page = $this->actingAs(User::find(99))->get(route('web.user'));
         $page->assertOk();
         $html = $page->getContent();
         $this->assertStringContainsString('Account updates', $html);
         $this->assertStringContainsString('Anita Updated', $html);
-        $this->assertStringContainsString('Updated personal details and business details', $html);
+        $this->assertStringContainsString('Updated personal details and business details (2 fields)', $html);
+        $this->assertStringContainsString('Last name', $html);
+        $this->assertStringContainsString('Buyer', $html);
+        $this->assertStringContainsString('Company name', $html);
+        $this->assertStringContainsString('Anita Rice', $html);
+        $this->assertStringContainsString('Anita Rice Exports', $html);
+        $this->assertStringContainsString('Previous', $html);
+        $this->assertStringContainsString('Now', $html);
         $this->assertStringContainsString('Ongoing trial plan', $html);
         $this->assertStringContainsString('Unread', $html);
 
         $count = $this->getJson('/api/admin/is/viewed/by/admin');
         $count->assertOk()->assertJson(['update_count' => 1]);
+    }
+
+    public function test_unchanged_profile_save_does_not_create_account_update_notification(): void
+    {
+        $this->withHeaders([
+            'Authorization' => 'Bearer anita-token',
+            'X-Platform' => 'web',
+        ])->postJson('/api/portal/update/user/details', [
+            'user_id' => 10,
+            'personal_details' => [
+                'firstname' => 'Anita',
+                'lastname' => 'Buyer',
+                'email' => 'anita@test.local',
+            ],
+            'business_details' => [
+                'company_name' => 'Anita Rice',
+            ],
+        ])->assertOk();
+
+        $this->assertSame(0, WebUserAdminNotification::query()->count());
     }
 
     public function test_first_registration_save_does_not_create_account_update_notification(): void
@@ -205,13 +238,37 @@ class WebUserAccountUpdateNotificationTest extends TestCase
     public function test_later_document_and_profile_updates_merge_into_one_unread_notification(): void
     {
         $service = app(WebUserAdminNotificationService::class);
-        $service->recordAccountUpdate(10, [WebUserAdminNotificationService::SECTION_PERSONAL]);
-        $service->recordAccountUpdate(10, [WebUserAdminNotificationService::SECTION_DOCUMENTS]);
+        $service->recordAccountUpdate(10, [WebUserAdminNotificationService::SECTION_PERSONAL], [[
+            'section' => 'personal',
+            'field' => 'lastname',
+            'label' => 'Last name',
+            'old' => 'Buyer',
+            'new' => 'Updated',
+        ]]);
+        $service->recordAccountUpdate(10, [WebUserAdminNotificationService::SECTION_DOCUMENTS], [[
+            'section' => 'documents',
+            'field' => 'panCard',
+            'label' => 'PAN document',
+            'old' => 'old-pan.pdf',
+            'new' => 'new-pan.pdf',
+        ]]);
+        $service->recordAccountUpdate(10, [WebUserAdminNotificationService::SECTION_PERSONAL], [[
+            'section' => 'personal',
+            'field' => 'lastname',
+            'label' => 'Last name',
+            'old' => 'Updated',
+            'new' => 'Final',
+        ]]);
 
         $this->assertSame(1, WebUserAdminNotification::query()->count());
         $notification = WebUserAdminNotification::query()->first();
         $this->assertSame('personal,documents', $notification->changed_sections);
-        $this->assertSame('Updated personal details and documents', $notification->message);
+        $this->assertSame('Updated personal details and documents (2 fields)', $notification->message);
+        $changes = collect($notification->changes)->keyBy('field');
+        $this->assertSame('Buyer', $changes['lastname']['old']);
+        $this->assertSame('Final', $changes['lastname']['new']);
+        $this->assertSame('old-pan.pdf', $changes['panCard']['old']);
+        $this->assertSame('new-pan.pdf', $changes['panCard']['new']);
 
         $this->actingAs(User::find(99))
             ->post(route('web.user.account-updates.read', $notification->id))

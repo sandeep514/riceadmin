@@ -444,7 +444,9 @@ class PortalApiController extends Controller
             return response()->json(['status' => false, 'message' => 'User not found.'], 404);
         }
 
-        $hadSavedProfile = app(WebUserAdminNotificationService::class)->userHasSavedProfile($userId);
+        $notificationService = app(WebUserAdminNotificationService::class);
+        $hadSavedProfile = $notificationService->userHasSavedProfile($userId);
+        $profileBeforeUpdate = $notificationService->snapshot($userId);
 
         $chunkFile = $request->file('file');
         if (! $chunkFile instanceof UploadedFile || ! $chunkFile->isValid()) {
@@ -513,7 +515,11 @@ class PortalApiController extends Controller
                 }
                 WebUserAttachment::updateOrCreate(['user_id' => $userId], ['panCard' => $stored]);
                 if ($hadSavedProfile) {
-                    $this->notifyAdminOfAccountUpdate($userId, [WebUserAdminNotificationService::SECTION_DOCUMENTS]);
+                    $this->notifyAdminOfAccountUpdate(
+                        $userId,
+                        [WebUserAdminNotificationService::SECTION_DOCUMENTS],
+                        $notificationService->diff($profileBeforeUpdate, $notificationService->snapshot($userId))
+                    );
                 }
                 $urlKey = 'pan';
             } else {
@@ -533,7 +539,11 @@ class PortalApiController extends Controller
                     ]
                 );
                 if ($hadSavedProfile) {
-                    $this->notifyAdminOfAccountUpdate($userId, [WebUserAdminNotificationService::SECTION_DOCUMENTS]);
+                    $this->notifyAdminOfAccountUpdate(
+                        $userId,
+                        [WebUserAdminNotificationService::SECTION_DOCUMENTS],
+                        $notificationService->diff($profileBeforeUpdate, $notificationService->snapshot($userId))
+                    );
                 }
                 $urlKey = 'gst_fssai';
             }
@@ -1063,6 +1073,7 @@ class PortalApiController extends Controller
         $businessDetails = [];
         $userEmailForMail = '';
         $previousUserEmail = '';
+        $profileBeforeUpdate = app(WebUserAdminNotificationService::class)->snapshot($user_id);
 
         $rawPersonal = $request->input('personal_details', []);
         if (! is_array($rawPersonal)) {
@@ -1242,20 +1253,14 @@ class PortalApiController extends Controller
         $this->applyPortalUsdRegistrationFields($request, $user_id);
 
         if ($accountType !== 'new') {
-            $changedSections = [];
-            if ($hasPersonalPayload || $avatarFile instanceof UploadedFile) {
-                $changedSections[] = WebUserAdminNotificationService::SECTION_PERSONAL;
+            $notificationService = app(WebUserAdminNotificationService::class);
+            $changes = $notificationService->diff(
+                $profileBeforeUpdate,
+                $notificationService->snapshot($user_id)
+            );
+            if ($changes !== []) {
+                $this->notifyAdminOfAccountUpdate($user_id, [], $changes);
             }
-            if ($rawBusiness !== []) {
-                $changedSections[] = WebUserAdminNotificationService::SECTION_BUSINESS;
-            }
-            $gstUploaded = $this->portalDocumentsUploadedFile($request, 'gst_fssai_file')
-                ?? $this->portalDocumentsUploadedFile($request, 'gst_file')
-                ?? $this->portalDocumentsUploadedFile($request, 'fssai_file');
-            if ($panFile !== null || $farmerFile !== null || $gstUploaded !== null) {
-                $changedSections[] = WebUserAdminNotificationService::SECTION_DOCUMENTS;
-            }
-            $this->notifyAdminOfAccountUpdate($user_id, $changedSections);
         }
 
         return response()->json(['status' => true, 'message' => 'user details added successfully', 'data' => ['personalDetails' => $personalDetails, 'businessDetails' => $businessDetails]], 200);
@@ -1263,10 +1268,11 @@ class PortalApiController extends Controller
 
     /**
      * @param  list<string>  $sections
+     * @param  list<array<string, mixed>>  $changes
      */
-    private function notifyAdminOfAccountUpdate(int $userId, array $sections): void
+    private function notifyAdminOfAccountUpdate(int $userId, array $sections, array $changes = []): void
     {
-        app(WebUserAdminNotificationService::class)->recordAccountUpdate($userId, $sections);
+        app(WebUserAdminNotificationService::class)->recordAccountUpdate($userId, $sections, $changes);
     }
 
     /**
@@ -1926,6 +1932,8 @@ class PortalApiController extends Controller
 
         $userId = (int) $request->user_id;
         $fileType = (string) $request->file_type;
+        $notificationService = app(WebUserAdminNotificationService::class);
+        $profileBeforeUpdate = $notificationService->snapshot($userId);
 
         $attachment = WebUserAttachment::where('user_id', $userId)->first();
         if (! $attachment) {
@@ -1954,7 +1962,11 @@ class PortalApiController extends Controller
             }
 
             $attachment->update(['panCard' => null]);
-            $this->notifyAdminOfAccountUpdate($userId, [WebUserAdminNotificationService::SECTION_DOCUMENTS]);
+            $this->notifyAdminOfAccountUpdate(
+                $userId,
+                [WebUserAdminNotificationService::SECTION_DOCUMENTS],
+                $notificationService->diff($profileBeforeUpdate, $notificationService->snapshot($userId))
+            );
 
             return response()->json([
                 'status' => true,
@@ -1997,7 +2009,11 @@ class PortalApiController extends Controller
             'gstCard' => null,
             'fssaiCard' => null,
         ]);
-        $this->notifyAdminOfAccountUpdate($userId, [WebUserAdminNotificationService::SECTION_DOCUMENTS]);
+        $this->notifyAdminOfAccountUpdate(
+            $userId,
+            [WebUserAdminNotificationService::SECTION_DOCUMENTS],
+            $notificationService->diff($profileBeforeUpdate, $notificationService->snapshot($userId))
+        );
 
         return response()->json([
             'status' => true,

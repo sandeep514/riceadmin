@@ -13,12 +13,14 @@ class WebUserAdminNotification extends Model
         'changed_sections',
         'stage_label',
         'message',
+        'changes',
         'is_read',
         'read_at',
     ];
 
     protected $casts = [
         'user_id' => 'integer',
+        'changes' => 'array',
         'is_read' => 'integer',
         'read_at' => 'datetime',
     ];

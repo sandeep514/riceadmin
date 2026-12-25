@@ -39,7 +39,7 @@
                             @endif
                         </div>
                         <div class="box-body">
-                            <p class="text-muted" style="margin-top:0;">Shown when a web user updates personal details, business details, or documents. Each row includes that user's current stage.</p>
+                            <p class="text-muted" style="margin-top:0;">Shown when a web user updates personal details, business details, or documents. Each row includes that user's current stage, and the previous and new value for every changed field.</p>
                             @if($accountUpdateNotifications->isEmpty())
                                 <p class="text-muted" style="margin-bottom:0;">No account updates yet.</p>
                             @else
@@ -69,7 +69,29 @@
                                                             @endif
                                                         </div>
                                                     </td>
-                                                    <td>{{ $notification['message'] }}</td>
+                                                    <td>
+                                                        {{ $notification['message'] }}
+                                                        @if(! empty($notification['changes']))
+                                                            <table class="table table-condensed" style="margin:8px 0 0;background:#fff;">
+                                                                <thead>
+                                                                    <tr>
+                                                                        <th>Field</th>
+                                                                        <th>Previous</th>
+                                                                        <th>Now</th>
+                                                                    </tr>
+                                                                </thead>
+                                                                <tbody>
+                                                                    @foreach($notification['changes'] as $change)
+                                                                        <tr>
+                                                                            <td>{{ $change['label'] }}</td>
+                                                                            <td>{{ $change['old'] !== '' ? $change['old'] : '—' }}</td>
+                                                                            <td>{{ $change['new'] !== '' ? $change['new'] : '—' }}</td>
+                                                                        </tr>
+                                                                    @endforeach
+                                                                </tbody>
+                                                            </table>
+                                                        @endif
+                                                    </td>
                                                     <td>{{ $notification['stage'] }}</td>
                                                     <td>{{ $notification['updated_at'] }}</td>
                                                     <td>{{ $notification['is_read'] ? 'Read' : 'Unread' }}</td>
