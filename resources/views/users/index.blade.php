@@ -6,7 +6,7 @@
         <section class="content-header">
             <h1>
                 @php
-                    $roleName = \App\Role::find(request()->role)->role_name;
+                    $roleName = optional(\App\Role::find(request()->role))->role_name ?? ('Role '.request()->role);
                 @endphp
                 {{ $roleName }} Users
                 <small>List</small>

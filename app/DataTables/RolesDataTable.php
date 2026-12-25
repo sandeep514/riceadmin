@@ -22,7 +22,7 @@ class RolesDataTable extends DataTable
         return datatables()
             ->eloquent($query)
             ->editColumn('created_at', function ($model) {
-                return optional($model->created_at)->diffForHumans() ?? '-';
+                return \App\Support\DataTableValue::humans($model->created_at);
             })->addColumn('action', function ($model) {
                 return view('roles._actions', ['model' => $model]);
             })->rawColumns(['action']);

@@ -26,24 +26,19 @@ class SamplesDataTable extends DataTable
             //                return '<img src="'.asset('sample-images/'.$model->photo).'" width="100" />';
             //            })
             ->editColumn('supplier', function ($model) {
-                return $model->supplier_rel->name;
+                return \App\Support\DataTableValue::related($model, 'supplier_rel.name');
             })
             ->editColumn('quality', function ($model) {
-                return '<a href="javascript:void(0)"
-                            data-nameType="' . ucwords(str_replace('-', ' ', $model->quality_rel->nameRel->type)) . '"
-                            data-name="' . $model->quality_rel->nameRel->name . '"
-                            data-formName="' . $model->quality_rel->formRel->form_name . '"
-                            data-type="' . $model->quality_rel->typeRel->name . '"
-                            class="view_quality_details">View Details</a>';
+                return \App\Support\DataTableValue::qualityLink($model);
             })
             ->editColumn('packing', function ($model) {
-                return $model->packing_rel->code;
+                return \App\Support\DataTableValue::related($model, 'packing_rel.code');
             })
             ->editColumn('packing_type', function ($model) {
-                return $model->packing_type_rel->name;
+                return \App\Support\DataTableValue::related($model, 'packing_type_rel.name');
             })
             ->editColumn('created_at', function ($model) {
-                return $model->created_at->diffForHumans();
+                return \App\Support\DataTableValue::humans($model->created_at);
             })
             ->addColumn('action', function ($model) {
                 return view('samples._actions', ['model' => $model]);

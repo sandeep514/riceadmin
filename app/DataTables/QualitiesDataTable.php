@@ -26,11 +26,12 @@ class QualitiesDataTable extends DataTable
                     . ' - ' . $model->name . ' ' . $model->form_name . ' (' . $model->type_name . ')';
             })
             ->editColumn('created_at', function ($model) {
-                return $model->created_at->diffForHumans();
+                return \App\Support\DataTableValue::humans($model->created_at);
             })
             ->addColumn('action', function ($model) {
                 return view('qualities._actions', ['model' => $model]);
-            });
+            })
+            ->rawColumns(['action']);
     }
 
     /**

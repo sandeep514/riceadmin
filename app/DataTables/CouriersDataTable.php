@@ -23,15 +23,17 @@ class CouriersDataTable extends DataTable
         return datatables()
             ->eloquent($query)
             ->editColumn('created_at', function ($model) {
-                return $model->created_at->diffForHumans();
+                return \App\Support\DataTableValue::humans($model->created_at);
             })
             ->editColumn('samples', function ($model) {
+                $decoded = json_decode($model->samples, true);
+                $ids = is_array($decoded) ? array_keys($decoded) : [];
                 $samples = Sample::with(['quality_rel', 'supplier_rel', 'packing_rel', 'packing_type_rel'])
-                    ->whereIn('id', array_keys(json_decode($model->samples, true)))->get();
+                    ->whereIn('id', $ids)->get();
                 return view('couriers.samples-modal', ['samples' => $samples, 'model' => $model]);
             })
             ->editColumn('sent_via', function ($model) {
-                return Courier::$sentVia[$model->sent_via];
+                return Courier::$sentVia[$model->sent_via] ?? '';
             })
             ->addColumn('action', function ($model) {
                 return view('couriers._actions', ['model' => $model]);

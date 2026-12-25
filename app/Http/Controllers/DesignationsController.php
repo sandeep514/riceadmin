@@ -11,9 +11,7 @@ use Session;
 class DesignationsController extends Controller
 {
     public function index(DesignationsDatatable $datatable){
-        // return $datatable->render('designations.index');
-        $designation = Designation::all();
-        return View('designations.index' , compact('designation'));
+        return $datatable->render('designations.index');
     }
 
     public function create(){

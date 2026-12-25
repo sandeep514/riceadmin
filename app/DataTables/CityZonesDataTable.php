@@ -22,14 +22,15 @@ class CityZonesDataTable extends DataTable
         return datatables()
             ->eloquent($query)
             ->editColumn('created_at', function ($model) {
-                return $model->created_at->diffForHumans();
+                return \App\Support\DataTableValue::humans($model->created_at);
             })
             ->editColumn('city', function ($model) {
-                return $model->city_rel->city_name;
+                return \App\Support\DataTableValue::related($model, 'city_rel.city_name');
             })
             ->addColumn('action', function ($model) {
                 return view('cityzones._actions', ['model' => $model]);
-            });
+            })
+            ->rawColumns(['action']);
     }
 
     /**

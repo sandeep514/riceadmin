@@ -33,7 +33,7 @@ class GalleryReportDatatable extends DataTable
             ->addColumn('action', function ($model) {
                 return view('gallery._action', ['model' => $model]);
             })->editColumn('created_at', function ($model) {
-                return $model->created_at->diffForHumans();
+                return \App\Support\DataTableValue::humans($model->created_at);
             })->rawColumns(['action', 'file']);
     }
 

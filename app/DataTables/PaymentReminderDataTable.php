@@ -22,11 +22,12 @@ class PaymentReminderDataTable extends DataTable
         return datatables()
             ->eloquent($query)
             ->editColumn('created_at', function ($model) {
-                return $model->craeted_at->diffForHumans();
+                return \App\Support\DataTableValue::humans($model->created_at);
             })
             ->addColumn('action', function ($model) {
                 return view('payment-reminder._actions', ['model' => $model]);
-            });
+            })
+            ->rawColumns(['action']);
     }
 
     /**

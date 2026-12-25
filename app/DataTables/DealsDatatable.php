@@ -22,7 +22,7 @@ class DealsDatatable extends DataTable
         return datatables()
             ->eloquent($query)
             ->editColumn('created_at', function ($model) {
-                return $model->created_at->diffForHumans();
+                return \App\Support\DataTableValue::humans($model->created_at);
             })
             ->editColumn('is_direct_deal', function ($model) {
                 return ($model->is_direct_deal == 1) ? 'Yes' : 'No';
@@ -35,10 +35,10 @@ class DealsDatatable extends DataTable
                 }
             })
             ->editColumn('seller', function ($model) {
-                return $model->seller_rel->name;
+                return \App\Support\DataTableValue::related($model, 'seller_rel.name');
             })
             ->editColumn('buyer', function ($model) {
-                return $model->buyer_rel->name;
+                return \App\Support\DataTableValue::related($model, 'buyer_rel.name');
             })
             ->addColumn('action', function ($model) {
                 return view('deals._actions', ['model' => $model]);

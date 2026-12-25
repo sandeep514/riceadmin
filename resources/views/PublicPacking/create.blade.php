@@ -1,7 +1,6 @@
 @extends('layouts.main')
 
 @section('content')
-<link rel="stylesheet" type="text/css" href="https://cdn.datatables.net/1.11.3/css/jquery.dataTables.min.css">
 <div class="content-wrapper">
     <section class="content-header">
         <h1>
@@ -93,10 +92,9 @@
 @endsection
 
 @section('scripts')
-<script type="text/javascript" src="https://cdn.datatables.net/1.11.3/js/jquery.dataTables.min.js"></script>
 <script type="text/javascript">
     $(document).ready(function () {
-        $('#example').DataTable({
+        AdminDataTable.client('#example', {
             pageLength: 25,
             order: [[3, 'asc']]
         });

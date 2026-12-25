@@ -16,18 +16,21 @@ class PlanDataTable extends DataTable
     public function dataTable($query)
     {
         return datatables()->eloquent($query)->editColumn('created_at', function ($model) {
-            return $model
-                ->created_at
-                ->diffForHumans();
+            return \App\Support\DataTableValue::humans($model->created_at);
         })->editColumn('sub_plan', function ($model) {
 
             $html = '<ul class="row" style="padding: 0; text-align: center;list-style: none">';
 
             $data[$model->plan_name]['plan'] = $model;
-            $sub_plan[] = json_decode($model->sub_plan, true);
+            $decodedSubPlan = json_decode($model->sub_plan, true);
+            $sub_plan = is_array($decodedSubPlan) ? [$decodedSubPlan] : [];
             $chart_int = json_decode($model->chart_int, true);
+            $chart_int = is_array($chart_int) ? $chart_int : [];
             $SubPlan = [];
             foreach ($sub_plan as $key => $value) {
+                if (! is_array($value)) {
+                    continue;
+                }
                 foreach ($value as $ke => $val) {
                     $SubPlan[$ke]['data'] = SubPlan::where(['id' => $ke])->first();
                     $SubPlan[$ke]['price'] = $value;
@@ -38,18 +41,22 @@ class PlanDataTable extends DataTable
                 ->whereIn('id', array_values($chart_int))->get();
             foreach ($data as $k => $v) {
                 foreach ($v['SubPlan'] as $kee => $vaa) {
-                    $html .= '<li class="col-md-12" style="text-align: left">' . $vaa['data']->name . ' - &#x20B9;' . $vaa['price'][$vaa['data']->id]['offerPrice'] . '</li>';
+                    if (empty($vaa['data'])) {
+                        continue;
+                    }
+                    $offerPrice = $vaa['price'][$vaa['data']->id]['offerPrice'] ?? '';
+                    $html .= '<li class="col-md-12" style="text-align: left">' . e($vaa['data']->name) . ' - &#x20B9;' . e($offerPrice) . '</li>';
                 }
-            };
+            }
             $html .= '</ul>';
             return $html;
         })->editColumn('chart_int', function ($model) {
             $html = '<ul class="row">';
-            $data[$model->plan_name]['plan'] = $model;
             $chart_int = json_decode($model->chart_int, true);
+            $chart_int = is_array($chart_int) ? $chart_int : [];
             $chertInterval = ChartInterval::select('id', 'name')->whereIn('id', array_values($chart_int))->get();
             foreach ($chertInterval as $k => $v) {
-                $html .= '<li class="col-md-4">' . $v->name . '</li>';
+                $html .= '<li class="col-md-4">' . e($v->name) . '</li>';
             }
             $html .= '</ul>';
             return $html;
@@ -64,7 +71,7 @@ class PlanDataTable extends DataTable
     public function html()
     {
         return $this->builder()
-            ->setTableId('packings-table')
+            ->setTableId('plans-table')
             ->columns($this->getColumns())
             ->minifiedAjax()
             ->dom('Bfrtip')

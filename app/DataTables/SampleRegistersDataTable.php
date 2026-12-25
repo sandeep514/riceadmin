@@ -25,18 +25,13 @@ class SampleRegistersDataTable extends DataTable
                 return str_pad($model->sntc_no, 5, 0, STR_PAD_LEFT);
             })
             ->editColumn('supplier', function ($model) {
-                return $model->supplier_rel->name;
+                return \App\Support\DataTableValue::related($model, 'supplier_rel.name');
             })
             ->editColumn('quality', function ($model) {
-                return '<a href="javascript:void(0)"
-                            data-nameType="' . ucwords(str_replace('-', ' ', $model->quality_rel->nameRel->type)) . '"
-                            data-name="' . $model->quality_rel->nameRel->name . '"
-                            data-formName="' . $model->quality_rel->formRel->form_name . '"
-                            data-type="' . $model->quality_rel->typeRel->name . '"
-                            class="view_quality_details">View Details</a>';
+                return \App\Support\DataTableValue::qualityLink($model);
             })
             ->editColumn('created_at', function ($model) {
-                return $model->created_at->diffForHumans();
+                return \App\Support\DataTableValue::humans($model->created_at);
             })
             ->addColumn('action', function ($model) {
                 return view('sample-registers._actions', ['model' => $model]);

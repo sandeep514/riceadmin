@@ -24,18 +24,23 @@ class UsersDataTable extends DataTable
         $datatable = datatables()
             ->eloquent($query)
             ->editColumn('created_at', function ($model) {
-                if (empty($model->created_at)) {
-                    return '';
-                }
-
-                return Carbon::parse($model->created_at)->format('d-m-Y');
+                return \App\Support\DataTableValue::date($model->created_at);
             })
             ->editColumn('role', function ($model) {
                 return optional($model->role_rel)->role_name ?? '';
             })
+            ->editColumn('user_from', function ($model) {
+                $from = strtolower(trim((string) ($model->user_from ?? '')));
+                if ($from === 'web' || $from === 'app') {
+                    return ucfirst($from);
+                }
+
+                return ((int) ($model->userType ?? 1) === 2) ? 'Web' : 'App';
+            })
             ->addColumn('action', function ($model) {
-                return view('users._actions', ['model' => $model]);
-            });
+                return '<a href="'.e(route('view.user', $model->id)).'" class="btn btn-info btn-xs">View</a>';
+            })
+            ->rawColumns(['action']);
         if (request()->role == 3) {
             $datatable->editColumn('designation', function ($model) {
                 return optional(optional($model->field_runner_rel)->designation_rel)->designation ?? '';
@@ -99,9 +104,9 @@ class UsersDataTable extends DataTable
         } elseif (request()->role == 3) {
             $columnsArray[] = Column::make('designation');
         }
-        $columnsArray[] = Column::make('role');
-        $columnsArray[] = Column::make('mobile');
-        $columnsArray[] = Column::make('created_at');
+        $columnsArray[] = Column::make('mobile')->title('Phone');
+        $columnsArray[] = Column::make('user_from')->title('User From');
+        $columnsArray[] = Column::make('created_at')->title('Created At');
         $columnsArray[] =  Column::computed('action')
             ->exportable(false)
             ->printable(false)

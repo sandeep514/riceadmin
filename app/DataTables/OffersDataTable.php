@@ -25,11 +25,12 @@ class OffersDataTable extends DataTable
                 return str_pad($model->sntc_no, 5, 0, STR_PAD_LEFT);
             })
             ->editColumn('created_at', function ($model) {
-                return $model->created_at->diffForHumans();
+                return \App\Support\DataTableValue::humans($model->created_at);
             })
             ->addColumn('action', function ($model) {
                 return view('offers._actions', compact('model'));
-            });
+            })
+            ->rawColumns(['action']);
     }
 
     /**

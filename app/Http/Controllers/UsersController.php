@@ -4,6 +4,9 @@ namespace App\Http\Controllers;
 
 use App\DataTables\UsersDataTable;
 use App\DataTables\AllUsersDatatable;
+use App\DataTables\VendorsDatatable;
+use App\DataTables\WebUsersDatatable;
+use App\Services\WebUserListService;
 use App\Http\Requests\UserRequest;
 use App\Services\UserService;
 use App\User;
@@ -26,11 +29,9 @@ use App\Support\QueuedMail;
 class UsersController extends Controller
 {
 
-    public function index($role )
+    public function index($role, UsersDataTable $dataTable)
     {
-        $users = User::where('role', $role)->orderBy('id', 'desc')->get();
-        return View('users.users',compact('users'));
-        // return $dataTable->render('users.index');
+        return $dataTable->render('users.index');
     }
 
     // public function index(UsersDataTable $dataTable )
@@ -38,10 +39,9 @@ class UsersController extends Controller
     //     return $dataTable->render('users.index');
     // }
 
-    public function getVendors()
+    public function getVendors(VendorsDatatable $dataTable)
     {
-        $vendorUsers = User::where('bagCategory', '!=', 0)->with('bagVendor')->orderBy('id', 'desc')->get();
-        return View('users.vendors',compact('vendorUsers'));
+        return $dataTable->render('users.vendors');
     }
 
 
@@ -663,74 +663,32 @@ class UsersController extends Controller
         return back();
     }
 
-    public function webusers()
+    public function webusers(WebUsersDatatable $dataTable)
     {
+        $list = app(WebUserListService::class);
         $request = request();
         $from = trim((string) $request->get('from'));
         $to = trim((string) $request->get('to'));
-        $search = $this->resolvedWebUserSearch($request);
+        $search = $list->resolvedSearch($request);
         $export = $request->get('export');
-        $stage = $this->normalizeWebOnboardingStageKey($request->get('stage'));
-        $perPage = (int) $request->get('per_page', 30);
-        if (! in_array($perPage, [25, 30, 50, 100], true)) {
-            $perPage = 30;
-        }
+        $stage = $list->normalizeStage($request->get('stage'));
 
-        $stageTabs = $this->webOnboardingStageTabs();
-        $stageTabDetails = $this->webOnboardingStageTabDetails();
-        $stageCounts = $this->webOnboardingStageCounts($from, $to, $search);
+        $stageTabs = $list->stageTabs();
+        $stageTabDetails = $list->stageTabDetails();
+        $stageCounts = $list->stageCounts($from, $to, $search);
 
-        // Full CSV export for the active stage + date/search filter.
         if ($export === 'csv') {
-            $exportQuery = $this->webUserBaseQuery($from, $to, $search);
-            $this->applyWebOnboardingStageFilter($exportQuery, $stage);
-            $exportQuery->with([
-                'getWebPersonalDetails',
-                'getWebUserSubscription',
-                'getWebUserAttachment',
-                'getWebBusinessDetails' => function ($q) {
-                    return $q->with(['getCategoryDetails:id,category']);
-                },
-            ]);
-
-            return $this->exportWebUsersCsv($exportQuery, $from, $to, $stage);
+            return $this->exportWebUsersCsv($list->listQuery($from, $to, $search, $stage), $from, $to, $stage);
         }
 
-        $query = $this->webUserBaseQuery($from, $to, $search);
-        $this->applyWebOnboardingStageFilter($query, $stage);
-        $query->with([
-            'getWebPersonalDetails',
-            'getWebUserSubscription',
-            'getWebUserAttachment',
-            'getWebBusinessDetails' => function ($q) {
-                return $q->with(['getCategoryDetails:id,category']);
-            },
-        ]);
-
-        $vendorUsers = $query
-            ->paginate($perPage)
-            ->appends($request->except('page'));
-
-        foreach ($vendorUsers as $user) {
-            $label = $this->webUserOnboardingStage($user);
-            $user->setAttribute('onboarding_stage', $label);
-            $user->setAttribute('onboarding_stage_key', $this->webOnboardingStageKeyFromLabel($label));
-            $user->setAttribute('documents_uploaded_count', $this->webUserDocumentsUploadedCount($user));
-            $trialWindow = $this->webUserTrialWindow($user);
-            $user->setAttribute('trial_start_display', $trialWindow['start']);
-            $user->setAttribute('trial_end_display', $trialWindow['end']);
-        }
-
-        return view('users.webUser', compact(
-            'vendorUsers',
+        return $dataTable->render('users.webUser', compact(
             'from',
             'to',
             'search',
             'stage',
             'stageCounts',
             'stageTabs',
-            'stageTabDetails',
-            'perPage'
+            'stageTabDetails'
         ));
     }
 
@@ -1004,10 +962,11 @@ class UsersController extends Controller
 
             $exportQuery->orderBy('id', 'desc')->chunk(500, function ($users) use ($out) {
                 foreach ($users as $user) {
-                    $stage = $this->webUserOnboardingStage($user);
+                    $list = app(WebUserListService::class);
+                    $stage = $list->onboardingStage($user);
                     $business = $user->getWebBusinessDetails;
                     $phone = $user->phone ?: $user->mobile;
-                    $trialWindow = $this->webUserTrialWindow($user);
+                    $trialWindow = $list->trialWindow($user);
 
                     fputcsv($out, [
                         $user->id,
@@ -1019,7 +978,7 @@ class UsersController extends Controller
                         $stage,
                         $trialWindow['start'],
                         $trialWindow['end'],
-                        $this->webUserDocumentsUploadedCount($user),
+                        $list->documentsUploadedCount($user),
                         $business !== null ? (int) ($business->is_sntc_recommended ?? 0) : '',
                         $user->is_deactivated == 1
                             ? ($user->is_active_by_admin == 1 ? 'Deactivated' : 'Rejected')

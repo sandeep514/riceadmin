@@ -5,7 +5,6 @@
     $stageTabs = $stageTabs ?? ['all' => 'All'];
     $stageTabDetails = $stageTabDetails ?? [];
     $stageCounts = $stageCounts ?? [];
-    $perPage = $perPage ?? 30;
 @endphp
     <div class="content-wrapper">
         <section class="content-header">
@@ -42,21 +41,13 @@
                                     <input
                                         type="search"
                                         id="web-users-search"
-                                        name="search"
+                                        name="q"
                                         class="form-control"
                                         placeholder="Name, email, phone, company…"
                                         value="{{ $search ?? '' }}"
                                         autocomplete="off"
                                         style="min-width: 220px;"
                                     >
-                                </div>
-                                <div class="form-group">
-                                    <label for="per_page" style="margin-right:5px">Per page</label>
-                                    <select name="per_page" id="per_page" class="form-control" onchange="this.form.submit()">
-                                        @foreach([25, 30, 50, 100] as $n)
-                                            <option value="{{ $n }}" {{ (int) $perPage === $n ? 'selected' : '' }}>{{ $n }}</option>
-                                        @endforeach
-                                    </select>
                                 </div>
                                 <button type="submit" class="btn btn-primary btn-sm">Apply</button>
                                 <a href="{{ route('web.user', ['stage' => $stage]) }}" class="btn btn-default btn-sm">Clear</a>
@@ -80,8 +71,7 @@
                                                 'stage' => $key,
                                                 'from' => $from ?? null,
                                                 'to' => $to ?? null,
-                                                'search' => $search ?? null,
-                                                'per_page' => $perPage,
+                                                'q' => $search ?? null,
                                             ])) }}"
                                            class="btn btn-sm {{ $pillClass }}"
                                            title="{{ $detail }}"
@@ -96,13 +86,11 @@
                                 @endforeach
                             </div>
                             <p class="text-muted" style="margin:8px 0 0;">
-                                Showing
-                                <strong>{{ $vendorUsers->firstItem() ?? 0 }}–{{ $vendorUsers->lastItem() ?? 0 }}</strong>
-                                of <strong>{{ $vendorUsers->total() }}</strong>
                                 @if($stage !== 'all')
-                                    in <strong>{{ $stageTabs[$stage] ?? $stage }}</strong>
+                                    Showing users in <strong>{{ $stageTabs[$stage] ?? $stage }}</strong>.
+                                @else
+                                    Showing all web users for the current filters.
                                 @endif
-                                .
                             </p>
                         </div>
 
@@ -112,102 +100,7 @@
 
                         <div class="box-body">
                             <div class="table-responsive">
-                                {{-- Not #example2: server-side Laravel pagination (avoid DataTables client paging). --}}
-                                <table id="web-users-table" class="table table-bordered table-striped" style="width: 100%;">
-                                    <thead>
-                                        <tr>
-                                            <th style="text-align: center">Name</th>
-                                            <th style="text-align: center">email </th>
-                                            <th style="text-align: center">Phone </th>
-                                            <th style="text-align: center">Joined</th>
-                                            <th style="text-align: center">Category </th>
-                                            <th style="text-align: center">Onboarding Stage</th>
-                                            <th style="text-align: center">Trial Start</th>
-                                            <th style="text-align: center">Trial End</th>
-                                            <th style="text-align: center">Documents Uploaded</th>
-                                            <th style="text-align: center">SNTC Recommended</th>
-                                            <th style="text-align: center">Status </th>
-                                            <th style="text-align: center">Action </th>
-                                        </tr>
-                                    </thead>
-
-                                    <tbody>
-                                        @forelse($vendorUsers as $k => $v)
-                                            <tr>
-                                                <td style="text-align: center">
-                                                    @if( $v->is_viewed_by_admin == 0 )
-                                                        <img src="{{ asset('new-icon.png') }}" style="width: 45px">
-                                                    @endif
-
-                                                    {{ $v->name ?? '--' }}</td>
-                                                <td style="text-align: center">{{ $v->email ?? '--' }}</td>
-                                                <td style="text-align: center">{{ $v->phone ?: $v->mobile }}</td>
-                                                <td style="text-align: center">{{ $v->created_at ? \Illuminate\Support\Carbon::parse($v->created_at)->format('d-m-Y') : '--' }}</td>
-
-                                                <td style="text-align: center">{{ ($v->getWebBusinessDetails != null)?  ( $v->getWebBusinessDetails->getCategoryDetails )? ($v->getWebBusinessDetails->getCategoryDetails->category) : '--' : '--' }}</td>
-                                                <td style="text-align: center">
-                                                    @php
-                                                        $stageLabel = $v->onboarding_stage ?? '';
-                                                        $stageClass = str_starts_with($stageLabel, 'Paid plan') ? 'label-success'
-                                                            : ($stageLabel === 'Ongoing trial plan' ? 'label-info'
-                                                            : ($stageLabel === 'Expired trial plan' ? 'label-warning'
-                                                            : ($stageLabel === 'Documents uploaded' ? 'label-primary'
-                                                            : ($stageLabel === 'Profile completed' ? 'label-warning' : 'label-danger'))));
-                                                    @endphp
-                                                    <span class="label {{ $stageClass }}">{{ $stageLabel }}</span>
-                                                </td>
-                                                <td style="text-align: center">{{ ($v->trial_start_display ?? '') !== '' ? $v->trial_start_display : '—' }}</td>
-                                                <td style="text-align: center">{{ ($v->trial_end_display ?? '') !== '' ? $v->trial_end_display : '—' }}</td>
-                                                <td style="text-align: center">{{ (int) ($v->documents_uploaded_count ?? 0) }}</td>
-                                                <td style="text-align: center">
-                                                    @if($v->getWebBusinessDetails)
-                                                        <x-sntc-recommended-yes-no
-                                                            :user-id="$v->id"
-                                                            :value="$v->getWebBusinessDetails->is_sntc_recommended"
-                                                        />
-                                                    @else
-                                                        —
-                                                    @endif
-                                                </td>
-                                                <td style="text-align: center">
-                                                    @if((int) ($v->is_deactivated ?? 0) === 1 && (int) ($v->is_active_by_admin ?? 0) === 0)
-                                                        <span class="label label-danger">Rejected</span>
-                                                    @elseif((int) ($v->is_deactivated ?? 0) === 1)
-                                                        <span class="label label-danger">Deactivated</span>
-                                                    @elseif((int) ($v->is_active_by_admin ?? 0) === 1)
-                                                        <span class="label label-success">Active</span>
-                                                    @else
-                                                        <span class="label label-warning">Pending</span>
-                                                    @endif
-                                                </td>
-                                                <td style="text-align: center">
-                                                    <a href="{{ route('view.user', $v->id) }}" class="btn btn-info btn-xs">View</a>
-                                                    @php
-                                                        $hasPlan = $v->getWebUserSubscription !== null;
-                                                    @endphp
-                                                    @if((int) ($v->is_active_by_admin ?? 0) === 0)
-                                                        <a href="{{ route('list.web.change.status.user', $v->id) }}" class="btn btn-success btn-xs" onclick="return confirm('Activate this user?');" title="{{ $hasPlan ? '' : 'Activation needs a subscription' }}">Activate</a>
-                                                        @if(! $hasPlan)
-                                                            <span class="text-muted" style="margin-left:4px">(no plan)</span>
-                                                        @endif
-                                                    @elseif((int) ($v->is_deactivated ?? 0) === 1)
-                                                        <a href="{{ route('list.web.change.status.user', $v->id) }}" class="btn btn-success btn-xs" onclick="return confirm('Re-activate this user?');">Re-Activate</a>
-                                                    @else
-                                                        <a href="{{ route('list.web.change.status.user', $v->id) }}" class="btn btn-danger btn-xs" onclick="return confirm('De-activate this user?');">De-Activate</a>
-                                                    @endif
-                                                </td>
-                                            </tr>
-                                        @empty
-                                            <tr>
-                                                <td colspan="12" class="text-center text-muted">No users in this onboarding stage.</td>
-                                            </tr>
-                                        @endforelse
-                                    </tbody>
-                                </table>
-                            </div>
-
-                            <div class="text-center" style="margin-top:15px;">
-                                {{ $vendorUsers->onEachSide(1)->links('pagination.page-numbers') }}
+                                {!! $dataTable->table(['class'=>'table table-bordered table-striped','width'=>'100%']) !!}
                             </div>
                         </div>
                     </div>
@@ -216,6 +109,11 @@
         </section>
     </div>
 @endsection
+
+@section('scripts')
+    {!! $dataTable->scripts() !!}
+@endsection
+
 @section('javascript')
 <script>
 $(function () {

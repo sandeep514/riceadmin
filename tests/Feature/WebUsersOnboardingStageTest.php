@@ -153,11 +153,10 @@ class WebUsersOnboardingStageTest extends TestCase
 
         $html = $response->getContent();
 
+        $this->assertStringContainsString('web-users-table', $html);
         $this->assertStringContainsString('Onboarding Stage', $html);
         $this->assertStringContainsString('Trial Start', $html);
         $this->assertStringContainsString('Trial End', $html);
-        $this->assertStringContainsString('15-10-2026 12:30', $html);
-        $this->assertStringContainsString(now()->addDays(10)->format('d-m-Y'), $html);
         $this->assertStringContainsString('Documents Uploaded', $html);
         $this->assertStringContainsString('OTP login only', $html);
         $this->assertStringContainsString('Profile completed', $html);
@@ -168,8 +167,17 @@ class WebUsersOnboardingStageTest extends TestCase
         $this->assertStringContainsString('Ongoing trial plan', $html);
         $this->assertStringContainsString('Expired trial plan', $html);
         $this->assertStringNotContainsString('Trial started', $html);
-        $this->assertStringContainsString('Paid plan — Monthly', $html);
-        $this->assertStringContainsString('Paid plan — Active', $html);
+
+        $ajax = $this->webUsersAjax();
+        $payload = json_encode($ajax->json('data'), JSON_UNESCAPED_UNICODE);
+        $this->assertStringContainsString('15-10-2026 12:30', $payload);
+        $this->assertStringContainsString(now()->addDays(10)->format('d-m-Y'), $payload);
+        $this->assertStringContainsString('OTP login only', $payload);
+        $this->assertStringContainsString('Profile completed', $payload);
+        $this->assertStringContainsString('Documents uploaded', $payload);
+        $this->assertStringContainsString('Ongoing trial plan', $payload);
+        $this->assertStringContainsString('Paid plan — Monthly', $payload);
+        $this->assertStringContainsString('Paid plan — Active', $payload);
     }
 
     public function test_from_to_filter_scopes_list_and_export(): void
@@ -184,11 +192,12 @@ class WebUsersOnboardingStageTest extends TestCase
         // Screen: only the 10-05..10-15 window.
         $screen = $this->actingAs($auth['actingAs'])->get(route('web.user', ['from' => '2026-10-05', 'to' => '2026-10-15']));
         $screen->assertOk();
-        $html = $screen->getContent();
-        $this->assertStringContainsString('Profile', $html);
-        $this->assertStringContainsString('Trial', $html);
-        $this->assertStringNotContainsString('PaidPendingActivation', $html);
-        $this->assertStringNotContainsString('OtpOnly', $html);
+        $ajax = $this->webUsersAjax(['from' => '2026-10-05', 'to' => '2026-10-15']);
+        $payload = json_encode($ajax->json('data'), JSON_UNESCAPED_UNICODE);
+        $this->assertStringContainsString('Profile', $payload);
+        $this->assertStringContainsString('Trial', $payload);
+        $this->assertStringNotContainsString('PaidPendingActivation', $payload);
+        $this->assertStringNotContainsString('OtpOnly', $payload);
 
         // Export: same window, CSV without pagination.
         $export = $this->actingAs($auth['actingAs'])->get(route('web.user', ['from' => '2026-10-05', 'to' => '2026-10-15', 'export' => 'csv']));
@@ -243,12 +252,10 @@ class WebUsersOnboardingStageTest extends TestCase
         $this->assertStringNotContainsString('Rejected (On Hold)', $html2);
 
         // Web users list marks rejected users distinctly too.
-        $response3 = $this->actingAs(\App\User::find(99))->get(route('web.user'));
-        $response3->assertOk();
-        $html3 = $response3->getContent();
-
-        $this->assertStringContainsString('>Rejected<', $html3);
-        $this->assertStringContainsString('>Deactivated<', $html3);
+        $ajax = $this->webUsersAjax();
+        $payload = json_encode($ajax->json('data'), JSON_UNESCAPED_UNICODE);
+        $this->assertStringContainsString('Rejected', $payload);
+        $this->assertStringContainsString('Deactivated', $payload);
     }
 
     public function test_view_page_activate_buttons_visible_after_reject_and_deactivate(): void
@@ -337,21 +344,26 @@ class WebUsersOnboardingStageTest extends TestCase
         $response = $this->actingAs(\App\User::find(99))->get(route('web.user', ['stage' => 'profile']));
         $response->assertOk();
         $html = $response->getContent();
-
-        $this->assertStringContainsString('Profile', $html);
-        $this->assertStringContainsString('BasicOnly', $html);
-        $this->assertStringNotContainsString('OtpOnly', $html);
-        $this->assertStringNotContainsString('Docs</td>', $html);
-        $this->assertStringNotContainsString('Trial</td>', $html);
-        $this->assertStringNotContainsString('PaidPendingActivation', $html);
         $this->assertStringContainsString('Profile completed', $html);
         $this->assertStringNotContainsString('Documents not uploaded', $html);
+        $this->assertStringContainsString('in <strong>Profile completed</strong>', $html);
+
+        $ajax = $this->webUsersAjax(['stage' => 'profile']);
+        $payload = json_encode($ajax->json('data'), JSON_UNESCAPED_UNICODE);
+        $this->assertStringContainsString('Profile', $payload);
+        $this->assertStringContainsString('BasicOnly', $payload);
+        $this->assertStringNotContainsString('OtpOnly', $payload);
+        $this->assertStringNotContainsString('Docs', $payload);
+        $this->assertStringNotContainsString('Trial', $payload);
+        $this->assertStringNotContainsString('PaidPendingActivation', $payload);
+        $this->assertStringContainsString('Profile completed', $payload);
 
         $legacy = $this->actingAs(\App\User::find(99))->get(route('web.user', ['stage' => 'no_documents']));
         $legacy->assertOk();
         $legacyHtml = $legacy->getContent();
-        $this->assertStringContainsString('Profile', $legacyHtml);
         $this->assertStringContainsString('in <strong>Profile completed</strong>', $legacyHtml);
+        $legacyAjax = $this->webUsersAjax(['stage' => 'no_documents']);
+        $this->assertStringContainsString('BasicOnly', json_encode($legacyAjax->json('data'), JSON_UNESCAPED_UNICODE));
     }
 
     public function test_documents_uploaded_count_column_counts_pan_gst_and_farmer_files(): void
@@ -367,7 +379,12 @@ class WebUsersOnboardingStageTest extends TestCase
 
         $html = $this->actingAs(\App\User::find(99))->get(route('web.user'))->getContent();
         $this->assertStringContainsString('Documents Uploaded', $html);
-        $this->assertMatchesRegularExpression('/Docs<\/td>.*?<td style="text-align: center">3<\/td>/s', $html);
+        $ajax = $this->webUsersAjax();
+        $docsRow = collect($ajax->json('data'))->first(function ($row) {
+            return str_contains((string) ($row['name'] ?? ''), 'Docs');
+        });
+        $this->assertNotNull($docsRow);
+        $this->assertSame(3, (int) $docsRow['documents_uploaded']);
 
         $csv = $this->actingAs(\App\User::find(99))->get(route('web.user', ['export' => 'csv']))->streamedContent();
         $this->assertStringContainsString('"Documents Uploaded"', $csv);
@@ -414,23 +431,53 @@ class WebUsersOnboardingStageTest extends TestCase
         $ongoing = $this->actingAs(\App\User::find(99))->get(route('web.user', ['stage' => 'trial_ongoing']));
         $ongoing->assertOk();
         $ongoingHtml = $ongoing->getContent();
-        $this->assertStringContainsString('Trial', $ongoingHtml);
-        $this->assertStringContainsString('15-10-2026 12:30', $ongoingHtml);
-        $this->assertStringNotContainsString('ExpiredTrial', $ongoingHtml);
-        $this->assertStringNotContainsString('ExpiredThenPaid', $ongoingHtml);
-        $this->assertStringNotContainsString('ExpiredByUserDate', $ongoingHtml);
-        $this->assertStringNotContainsString('LatestTrialExpired', $ongoingHtml);
         $this->assertStringContainsString('in <strong>Ongoing trial plan</strong>', $ongoingHtml);
+        $ongoingPayload = json_encode($this->webUsersAjax(['stage' => 'trial_ongoing'])->json('data'), JSON_UNESCAPED_UNICODE);
+        $this->assertStringContainsString('Trial', $ongoingPayload);
+        $this->assertStringContainsString('15-10-2026 12:30', $ongoingPayload);
+        $this->assertStringNotContainsString('ExpiredTrial', $ongoingPayload);
+        $this->assertStringNotContainsString('ExpiredThenPaid', $ongoingPayload);
+        $this->assertStringNotContainsString('ExpiredByUserDate', $ongoingPayload);
+        $this->assertStringNotContainsString('LatestTrialExpired', $ongoingPayload);
 
         $expired = $this->actingAs(\App\User::find(99))->get(route('web.user', ['stage' => 'trial_expired']));
         $expired->assertOk();
         $expiredHtml = $expired->getContent();
-        $this->assertStringContainsString('ExpiredTrial', $expiredHtml);
-        $this->assertStringContainsString('ExpiredByUserDate', $expiredHtml);
-        $this->assertStringContainsString('LatestTrialExpired', $expiredHtml);
-        $this->assertStringNotContainsString('15-10-2026', $expiredHtml);
-        $this->assertStringNotContainsString('ExpiredThenPaid', $expiredHtml);
         $this->assertStringContainsString('in <strong>Expired trial plan</strong>', $expiredHtml);
         $this->assertStringContainsString('User trial plan has expired, and they have not purchased any paid plan.', $expiredHtml);
+        $expiredPayload = json_encode($this->webUsersAjax(['stage' => 'trial_expired'])->json('data'), JSON_UNESCAPED_UNICODE);
+        $this->assertStringContainsString('ExpiredTrial', $expiredPayload);
+        $this->assertStringContainsString('ExpiredByUserDate', $expiredPayload);
+        $this->assertStringContainsString('LatestTrialExpired', $expiredPayload);
+        $this->assertStringNotContainsString('15-10-2026', $expiredPayload);
+        $this->assertStringNotContainsString('ExpiredThenPaid', $expiredPayload);
+    }
+
+    private function webUsersAjax(array $query = [])
+    {
+        $params = array_merge([
+            'draw' => 1,
+            'start' => 0,
+            'length' => 50,
+        ], $query);
+
+        $this->app->forgetInstance('datatables.request');
+        $this->app->forgetInstance('datatables');
+
+        $ajax = $this->actingAs(\App\User::find(99))
+            ->withHeaders([
+                'X-Requested-With' => 'XMLHttpRequest',
+                'Accept' => 'application/json, text/javascript, */*; q=0.01',
+            ])
+            ->get(route('web.user', $params));
+
+        $ajax->assertOk();
+        $ajax->assertJsonStructure(['draw', 'recordsTotal', 'recordsFiltered', 'data']);
+
+        $this->flushHeaders();
+        $this->app->forgetInstance('datatables.request');
+        $this->app->forgetInstance('datatables');
+
+        return $ajax;
     }
 }

@@ -22,11 +22,12 @@ class PackingTypesDataTable extends DataTable
         return datatables()
             ->eloquent($query)
             ->editColumn('created_at', function ($model) {
-                return $model->created_at->diffForHUmans();
+                return \App\Support\DataTableValue::humans($model->created_at);
             })
             ->addColumn('action', function ($model) {
                 return view('packing-types._actions', ['model' => $model]);
-            });
+            })
+            ->rawColumns(['action']);
     }
 
     /**

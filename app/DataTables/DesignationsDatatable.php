@@ -22,11 +22,12 @@ class DesignationsDatatable extends DataTable
         return datatables()
             ->eloquent($query)
             ->editColumn('created_at', function ($model) {
-                return $model->created_at->diffForHumans();
+                return \App\Support\DataTableValue::humans($model->created_at);
             })
             ->addColumn('action', function ($model) {
                 return view('designations._actions', ['model' => $model]);
-            });
+            })
+            ->rawColumns(['action']);
     }
 
     /**

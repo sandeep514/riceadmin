@@ -23,6 +23,7 @@
     <script src="https://cdn.datatables.net/buttons/2.4.2/js/buttons.print.min.js"></script>
     {{-- Yajra server-side export/create/reset/reload button types --}}
     <script src="{{ asset('/vendor/datatables/buttons.server-side.js') }}?v={{ filemtime(public_path('vendor/datatables/buttons.server-side.js')) }}"></script>
+    <script src="{{ asset('js/admin-datatable.js') }}?v={{ filemtime(public_path('js/admin-datatable.js')) }}"></script>
 
     <!-- Morris.js charts -->
     <script src="bower_components/raphael/raphael.min.js"></script>
@@ -59,21 +60,6 @@
 
     <script src="plugins/iCheck/icheck.min.js"></script>
 
-    <script type="text/javascript">
-        $(document).ready(function() {
-            var $table = $('#example2');
-            if ($table.length && !$.fn.DataTable.isDataTable($table)) {
-                $table.DataTable({
-                    pageLength: 25,
-                    order: [],
-                    dom: 'Bfrtip',
-                    buttons: [
-                        'copy', 'csv', 'excel', 'pdf', 'print'
-                    ]
-                });
-            }
-        });
-    </script>
     <script type="text/javascript">
         $(document).on('click','.delete-row',function(){
             if(confirm('Are you sure to delete this record?')){

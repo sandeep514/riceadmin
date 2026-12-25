@@ -22,21 +22,16 @@ class SampleOutwardsDataTable extends DataTable
         return datatables()
             ->eloquent($query)
             ->editColumn('buyer', function ($model) {
-                return $model->buyer_rel->name;
+                return \App\Support\DataTableValue::related($model, 'buyer_rel.name');
             })->editColumn('sntc_no', function ($model) {
                 return str_pad($model->sntc_no, 5, 0, STR_PAD_LEFT);
             })
             ->editColumn('quality', function ($model) {
-                return '<a href="javascript:void(0)"
-                            data-nameType="' . ucwords(str_replace('-', ' ', $model->quality_rel->nameRel->type)) . '"
-                            data-name="' . $model->quality_rel->nameRel->name . '"
-                            data-formName="' . $model->quality_rel->formRel->form_name . '"
-                            data-type="' . $model->quality_rel->typeRel->name . '"
-                            class="view_quality_details">View Details</a>';
+                return \App\Support\DataTableValue::qualityLink($model);
             })->editColumn('bag_type', function ($model) {
-                return $model->packingType_rel->name;
+                return \App\Support\DataTableValue::related($model, 'packingType_rel.name');
             })->editColumn('created_at', function ($model) {
-                return $model->created_at->diffForHumans();
+                return \App\Support\DataTableValue::humans($model->created_at);
             })
             ->addColumn('action', function ($model) {
                 return view('sample-outwards._actions', ['model' => $model]);

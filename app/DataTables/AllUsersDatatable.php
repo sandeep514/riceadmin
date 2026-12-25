@@ -24,11 +24,7 @@ class AllUsersDatatable extends DataTable
         $datatable = datatables()
             ->eloquent($query)
             ->editColumn('created_at', function ($model) {
-                if (empty($model->created_at)) {
-                    return '';
-                }
-
-                return Carbon::parse($model->created_at)->format('d-m-Y');
+                return \App\Support\DataTableValue::date($model->created_at);
             })
             ->editColumn('role', function ($model) {
                 return optional($model->role_rel)->role_name ?? '';
