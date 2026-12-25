@@ -159,6 +159,8 @@ class WebUsersOnboardingStageTest extends TestCase
         $this->assertStringContainsString('Trial End', $html);
         $this->assertStringContainsString('Documents Uploaded', $html);
         $this->assertStringContainsString('Pending approval', $html);
+        $this->assertStringContainsString('Trial, no documents', $html);
+        $this->assertStringContainsString('User added personal details and business details and started a trial plan, but has not uploaded any documents.', $html);
         $this->assertStringContainsString('User added personal details, business details, uploaded documents, and started a trial, but admin has not approved them yet.', $html);
         $this->assertStringContainsString('OTP login only', $html);
         $this->assertStringContainsString('Profile completed', $html);
@@ -525,6 +527,60 @@ class WebUsersOnboardingStageTest extends TestCase
         $this->assertStringContainsString('ExpiredReady', $csv);
         $this->assertStringNotContainsString('ApprovedComplete', $csv);
         $this->assertStringNotContainsString('TrialNoDocuments', $csv);
+    }
+
+    public function test_trial_no_documents_tab_lists_profile_complete_trial_users_without_documents(): void
+    {
+        $this->seedStages();
+        DB::table('users')->insert([
+            ['id' => 99, 'name' => 'Admin', 'email' => 'admin@test.local', 'password' => bcrypt('secret'), 'role' => 2],
+        ]);
+
+        DB::table('users')->insert([
+            ['id' => 25, 'name' => 'TrialNoDocuments', 'user_from' => 'web', 'created_at' => '2026-10-18 17:00:00'],
+            ['id' => 26, 'name' => 'ExpiredNoDocuments', 'user_from' => 'web', 'created_at' => '2026-10-18 18:00:00'],
+            ['id' => 27, 'name' => 'MissingBusinessTrial', 'user_from' => 'web', 'created_at' => '2026-10-18 19:00:00'],
+            ['id' => 28, 'name' => 'TrialWithPan', 'user_from' => 'web', 'created_at' => '2026-10-18 20:00:00'],
+        ]);
+        DB::table('web_personal_details')->insert([
+            ['user_id' => 25, 'firstname' => 'NoDocs', 'email' => 'nodocs@test.local'],
+            ['user_id' => 26, 'firstname' => 'ExpiredNoDocs', 'email' => 'expirednodocs@test.local'],
+            ['user_id' => 27, 'firstname' => 'MissingBiz', 'email' => 'missingbiztrial@test.local'],
+            ['user_id' => 28, 'firstname' => 'WithPan', 'email' => 'withpan@test.local'],
+        ]);
+        DB::table('web_business_details')->insert([
+            ['user_id' => 25, 'company_name' => 'NoDocs Co', 'selected_category' => 20],
+            ['user_id' => 26, 'company_name' => 'Expired NoDocs Co', 'selected_category' => 20],
+            ['user_id' => 28, 'company_name' => 'With Pan Co', 'selected_category' => 20],
+        ]);
+        DB::table('web_user_attachment')->insert([
+            ['user_id' => 28, 'panCard' => 'uploads/with-pan.jpg'],
+        ]);
+        DB::table('web_user_subscription')->insert([
+            ['user_id' => 25, 'subscription_type' => 'trial', 'status' => 1, 'period_start' => now()->subDays(3)->toDateString(), 'period_end' => now()->addDays(27)->toDateString(), 'created_at' => now()->subDays(3)->format('Y-m-d H:i:s')],
+            ['user_id' => 26, 'subscription_type' => 'trial', 'status' => 1, 'period_start' => now()->subDays(40)->toDateString(), 'period_end' => now()->subDays(10)->toDateString(), 'created_at' => now()->subDays(40)->format('Y-m-d H:i:s')],
+            ['user_id' => 27, 'subscription_type' => 'trial', 'status' => 1, 'period_start' => now()->subDays(3)->toDateString(), 'period_end' => now()->addDays(27)->toDateString(), 'created_at' => now()->subDays(3)->format('Y-m-d H:i:s')],
+            ['user_id' => 28, 'subscription_type' => 'trial', 'status' => 1, 'period_start' => now()->subDays(3)->toDateString(), 'period_end' => now()->addDays(27)->toDateString(), 'created_at' => now()->subDays(3)->format('Y-m-d H:i:s')],
+        ]);
+
+        $response = $this->actingAs(\App\User::find(99))->get(route('web.user', ['stage' => 'trial_no_documents']));
+        $response->assertOk();
+        $html = $response->getContent();
+        $this->assertStringContainsString('in <strong>Trial, no documents</strong>', $html);
+        $this->assertStringContainsString('User added personal details and business details and started a trial plan, but has not uploaded any documents.', $html);
+
+        $payload = json_encode($this->webUsersAjax(['stage' => 'trial_no_documents'])->json('data'), JSON_UNESCAPED_UNICODE);
+        $this->assertStringContainsString('TrialNoDocuments', $payload);
+        $this->assertStringContainsString('ExpiredNoDocuments', $payload);
+        $this->assertStringNotContainsString('MissingBusinessTrial', $payload);
+        $this->assertStringNotContainsString('TrialWithPan', $payload);
+        $this->assertStringNotContainsString('OtpOnly', $payload);
+        $this->assertStringNotContainsString('PaidActive', $payload);
+
+        $csv = $this->actingAs(\App\User::find(99))->get(route('web.user', ['stage' => 'trial_no_documents', 'export' => 'csv']))->streamedContent();
+        $this->assertStringContainsString('TrialNoDocuments', $csv);
+        $this->assertStringContainsString('ExpiredNoDocuments', $csv);
+        $this->assertStringNotContainsString('TrialWithPan', $csv);
     }
 
     private function webUsersAjax(array $query = [])

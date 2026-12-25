@@ -48,6 +48,7 @@ class WebUserListService
         return [
             'all' => 'All',
             'pending_approval' => 'Pending approval',
+            'trial_no_documents' => 'Trial, no documents',
             'otp' => 'OTP login only',
             'profile' => 'Profile completed',
             'documents' => 'Documents uploaded',
@@ -65,6 +66,7 @@ class WebUserListService
         return [
             'all' => 'Every web user in the current date and search filters, regardless of onboarding step.',
             'pending_approval' => 'User added personal details, business details, uploaded documents, and started a trial, but admin has not approved them yet.',
+            'trial_no_documents' => 'User added personal details and business details and started a trial plan, but has not uploaded any documents.',
             'otp' => 'User logged in with OTP, but has not filled basic or personal details yet.',
             'profile' => 'User filled personal or business details, but has not uploaded any documents (PAN, GST/FSSAI, or farmer file) and has no trial or paid plan.',
             'documents' => 'User uploaded at least one document, but has not started a trial or paid plan.',
@@ -79,7 +81,7 @@ class WebUserListService
      */
     public function stageCounts(string $from, string $to, ?string $search = null): array
     {
-        $counts = ['all' => 0, 'pending_approval' => 0, 'otp' => 0, 'profile' => 0, 'documents' => 0, 'trial_ongoing' => 0, 'trial_expired' => 0, 'paid' => 0];
+        $counts = ['all' => 0, 'pending_approval' => 0, 'trial_no_documents' => 0, 'otp' => 0, 'profile' => 0, 'documents' => 0, 'trial_ongoing' => 0, 'trial_expired' => 0, 'paid' => 0];
         foreach (array_keys($counts) as $key) {
             $q = $this->baseQuery($from, $to, $search);
             $this->applyStageFilter($q, $key);
@@ -184,6 +186,12 @@ class WebUserListService
 
         if ($stage === 'pending_approval') {
             $this->scopeReadyForAdminApproval($query);
+
+            return;
+        }
+
+        if ($stage === 'trial_no_documents') {
+            $this->scopeTrialWithoutDocuments($query);
 
             return;
         }
@@ -380,6 +388,20 @@ class WebUserListService
                 $d->whereNull('is_deactivated')->orWhere('is_deactivated', 0);
             });
         }
+    }
+
+    /**
+     * Personal and business details are saved, a trial has started, and no document is uploaded.
+     */
+    private function scopeTrialWithoutDocuments($query): void
+    {
+        $this->scopeHasTrialWithoutPaidPlan($query);
+
+        $query->whereHas('getWebPersonalDetails')
+            ->whereHas('getWebBusinessDetails')
+            ->whereDoesntHave('getWebUserAttachment', function ($q) {
+                $this->scopeHasDocuments($q);
+            });
     }
 
     private function scopeHasTrialWithoutPaidPlan($query): void
