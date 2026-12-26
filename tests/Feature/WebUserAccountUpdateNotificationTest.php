@@ -181,6 +181,8 @@ class WebUserAccountUpdateNotificationTest extends TestCase
         $page->assertOk();
         $html = $page->getContent();
         $this->assertStringContainsString('Account updates', $html);
+        $this->assertStringContainsString('Pending', $html);
+        $this->assertStringContainsString('Seen', $html);
         $this->assertStringContainsString('Anita Updated', $html);
         $this->assertStringContainsString('Updated personal details and business details (2 fields)', $html);
         $this->assertStringContainsString('Last name', $html);
@@ -276,5 +278,82 @@ class WebUserAccountUpdateNotificationTest extends TestCase
 
         $this->assertSame(1, (int) $notification->fresh()->is_read);
         $this->assertSame(0, $service->unreadCount());
+    }
+
+    public function test_pending_and_seen_tabs_and_seen_date_filter(): void
+    {
+        DB::table('users')->insert(['id' => 11, 'name' => 'Recent Seen', 'email' => 'recent@test.local', 'mobile' => '9999900011', 'user_from' => 'web', 'userType' => 2]);
+        DB::table('users')->insert(['id' => 12, 'name' => 'Older Seen', 'email' => 'older@test.local', 'mobile' => '9999900012', 'user_from' => 'web', 'userType' => 2]);
+        DB::table('web_personal_details')->insert([
+            ['user_id' => 11, 'firstname' => 'Recent', 'lastname' => 'Seen', 'email' => 'recent@test.local'],
+            ['user_id' => 12, 'firstname' => 'Older', 'lastname' => 'Seen', 'email' => 'older@test.local'],
+        ]);
+
+        DB::table('web_user_admin_notifications')->insert([
+            [
+                'user_id' => 10,
+                'changed_sections' => 'personal',
+                'stage_label' => 'Ongoing trial plan',
+                'message' => 'Updated personal details (1 field)',
+                'changes' => json_encode([['section' => 'personal', 'field' => 'lastname', 'label' => 'Last name', 'old' => 'Buyer', 'new' => 'Pending']]),
+                'is_read' => 0,
+                'read_at' => null,
+                'created_at' => now(),
+                'updated_at' => now(),
+            ],
+            [
+                'user_id' => 11,
+                'changed_sections' => 'business',
+                'stage_label' => 'Profile completed',
+                'message' => 'Updated business details (1 field)',
+                'changes' => json_encode([['section' => 'business', 'field' => 'company_name', 'label' => 'Company name', 'old' => 'Old Co', 'new' => 'Recent Co']]),
+                'is_read' => 1,
+                'read_at' => now()->subDays(2),
+                'created_at' => now()->subDays(2),
+                'updated_at' => now()->subDays(2),
+            ],
+            [
+                'user_id' => 12,
+                'changed_sections' => 'documents',
+                'stage_label' => 'Documents uploaded',
+                'message' => 'Updated documents (1 field)',
+                'changes' => json_encode([['section' => 'documents', 'field' => 'panCard', 'label' => 'PAN document', 'old' => 'old.pdf', 'new' => 'older.pdf']]),
+                'is_read' => 1,
+                'read_at' => now()->subDays(20),
+                'created_at' => now()->subDays(20),
+                'updated_at' => now()->subDays(20),
+            ],
+        ]);
+
+        $pending = $this->actingAs(User::find(99))->get(route('web.user'));
+        $pending->assertOk();
+        $pendingHtml = $pending->getContent();
+        $this->assertStringContainsString('Anita Buyer', $pendingHtml);
+        $this->assertStringContainsString('Updated personal details (1 field)', $pendingHtml);
+        $this->assertStringNotContainsString('Recent Seen', $pendingHtml);
+        $this->assertStringNotContainsString('Older Seen', $pendingHtml);
+
+        $seen = $this->actingAs(User::find(99))->get(route('web.user', ['account_tab' => 'seen']));
+        $seen->assertOk();
+        $seenHtml = $seen->getContent();
+        $defaults = app(WebUserAdminNotificationService::class)->defaultSeenRange();
+        $this->assertStringContainsString('name="seen_from"', $seenHtml);
+        $this->assertStringContainsString('value="'.$defaults['from'].'"', $seenHtml);
+        $this->assertStringContainsString('value="'.$defaults['to'].'"', $seenHtml);
+        $this->assertStringContainsString('Recent Seen', $seenHtml);
+        $this->assertStringContainsString('Recent Co', $seenHtml);
+        $this->assertStringNotContainsString('Older Seen', $seenHtml);
+        $this->assertStringNotContainsString('Updated personal details (1 field)', $seenHtml);
+
+        $older = $this->actingAs(User::find(99))->get(route('web.user', [
+            'account_tab' => 'seen',
+            'seen_from' => now()->subDays(25)->toDateString(),
+            'seen_to' => now()->subDays(15)->toDateString(),
+        ]));
+        $older->assertOk();
+        $olderHtml = $older->getContent();
+        $this->assertStringContainsString('Older Seen', $olderHtml);
+        $this->assertStringContainsString('older.pdf', $olderHtml);
+        $this->assertStringNotContainsString('Recent Seen', $olderHtml);
     }
 }

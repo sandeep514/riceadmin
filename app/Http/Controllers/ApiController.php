@@ -5896,28 +5896,43 @@ class ApiController extends Controller
             'user' => $request->user
         ]);
 
-        $user = User::where('id', $request->user)->where('userType' , 1)->first();
+        $user = User::where('id', $request->user)->first();
         $queryData = BuyQuery::with('getPackingType')->where('id', $buyerQuery->id)->first();
+        $packing = $queryData?->getPackingType;
 
-        $data = ['country' => $user->country, 'username' =>  $user->name, 'email' => $user->email, 'mobile' => $user->mobile, 'query' => $queryData];
+        $data = [
+            'country' => $user->country ?? '',
+            'username' => $user->name ?? ($request->party ?? ''),
+            'email' => $user->email ?? '',
+            'mobile' => $user->mobile ?? ($request->mobile ?? ''),
+            'query' => [
+                'qualityName' => $queryData->qualityName ?? $request->quality,
+                'portName' => $queryData->portName ?? $request->portName,
+                'quantity' => $queryData->quantity ?? $request->quantity,
+                'remarks' => $queryData->remarks ?? $request->remarks,
+                'packing' => trim(($packing->bag_size ?? '').' '.($packing->bag_type ?? '')),
+            ],
+        ];
 
-        $response = MailController::html_email('mailBuyQuery', 'enquiry@sntcgroup.com', 'enquiry@sntcgroup.com', $data);
-        // $response = MailController::html_email('mailBuyQuery','rbajaj@sntcgroup.com','rbajaj@sntcgroup.com' , $data); 
-        // $response = MailController::html_email('mailBuyQuery','vidula@sntcgroup.com','vidula@sntcgroup.com' , $data); 
-        // $response = MailController::html_email('mailBuyQuery','leena@sntcgroup.com','leena@sntcgroup.com' , $data); 
+        MailController::html_email('mailBuyQuery', 'enquiry@sntcgroup.com', 'enquiry@sntcgroup.com', $data);
 
-        $listUser = User::whereIn('id', [4, 6])->where('userType' , 1)->get();
-        $result = self::sendNotif("Notification", "Buyer Requirement", '', $buyerQuery->id);
-        return false;
-
-        foreach ($listUser as $k => $v) {
-            $result = self::sendNotif("Notification", "Buyer Requirement", $v->user_token);
+        try {
+            self::sendNotif('Notification', 'Buyer Requirement', '', $buyerQuery->id);
+        } catch (\Throwable $e) {
+            Log::warning('Buyer query push notification failed: '.$e->getMessage());
         }
 
-        return response()->json(['data' => $request->all()]);
+        return response()->json([
+            'status' => true,
+            'data' => $queryData,
+        ]);
     }
     public function sendNotif($title, $message, $token, $buyerQuery)
     {
+        if (app()->environment('testing')) {
+            return false;
+        }
+
         $token = "c_kAXj3VQO6vUapdES8jMo:APA91bEe_kp_c-B0YcXCFWnwNd-9VzQ0BzKXOJEoSoKP5hxX3qKxGPSugmk6N_VIdurkWVQwSx26t5AlDSggaUWpvLGgPa-dgMSg-a9soUA67e6YipBs84pXQVoM5tzOh_t8W-5Hefbn";
 
         $url = "https://fcm.googleapis.com/fcm/send";
@@ -5960,11 +5975,16 @@ class ApiController extends Controller
         curl_setopt($ch, CURLOPT_CUSTOMREQUEST, "POST");
         curl_setopt($ch, CURLOPT_POSTFIELDS, $json);
         curl_setopt($ch, CURLOPT_HTTPHEADER, $headers);
+        curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);
+        curl_setopt($ch, CURLOPT_TIMEOUT, 10);
 
         $response = curl_exec($ch);
 
         if ($response === false) {
-            die('FCM Send Error: ' . curl_error($ch));
+            Log::warning('FCM Send Error: '.curl_error($ch));
+            curl_close($ch);
+
+            return false;
         }
         curl_close($ch);
         return $response;

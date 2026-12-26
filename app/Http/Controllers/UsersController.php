@@ -678,8 +678,21 @@ class UsersController extends Controller
         $stageTabDetails = $list->stageTabDetails();
         $stageCounts = $list->stageCounts($from, $to, $search);
         $accountUpdates = app(WebUserAdminNotificationService::class);
-        $accountUpdateNotifications = $accountUpdates->recentForAdmin();
+        $accountUpdateTab = strtolower(trim((string) $request->get('account_tab', 'pending')));
+        if (! in_array($accountUpdateTab, ['pending', 'seen'], true)) {
+            $accountUpdateTab = 'pending';
+        }
+        $seenDefaults = $accountUpdates->defaultSeenRange();
+        $seenFrom = $accountUpdates->normalizeSeenDate($request->get('seen_from'), $seenDefaults['from']);
+        $seenTo = $accountUpdates->normalizeSeenDate($request->get('seen_to'), $seenDefaults['to']);
+        if ($seenFrom > $seenTo) {
+            [$seenFrom, $seenTo] = [$seenTo, $seenFrom];
+        }
+        $accountUpdateNotifications = $accountUpdateTab === 'seen'
+            ? $accountUpdates->seenForAdmin($seenFrom, $seenTo)
+            : $accountUpdates->pendingForAdmin();
         $accountUpdateUnreadCount = $accountUpdates->unreadCount();
+        $accountUpdateSeenCount = $accountUpdates->seenCount($seenFrom, $seenTo);
 
         if ($export === 'csv') {
             return $this->exportWebUsersCsv($list->listQuery($from, $to, $search, $stage), $from, $to, $stage);
@@ -694,7 +707,11 @@ class UsersController extends Controller
             'stageTabs',
             'stageTabDetails',
             'accountUpdateNotifications',
-            'accountUpdateUnreadCount'
+            'accountUpdateUnreadCount',
+            'accountUpdateSeenCount',
+            'accountUpdateTab',
+            'seenFrom',
+            'seenTo'
         ));
     }
 

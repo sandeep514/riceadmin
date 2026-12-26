@@ -173,40 +173,123 @@ class WebUserAdminNotificationService
     }
 
     /**
+     * @return array{from: string, to: string}
+     */
+    public function defaultSeenRange(): array
+    {
+        $today = Carbon::now('Asia/Kolkata');
+
+        return [
+            'from' => $today->copy()->subDays(6)->toDateString(),
+            'to' => $today->toDateString(),
+        ];
+    }
+
+    public function normalizeSeenDate(?string $value, string $fallback): string
+    {
+        $value = trim((string) $value);
+        if ($value === '') {
+            return $fallback;
+        }
+
+        try {
+            return Carbon::parse($value, 'Asia/Kolkata')->toDateString();
+        } catch (\Throwable $e) {
+            return $fallback;
+        }
+    }
+
+    /**
      * @return Collection<int, array<string, mixed>>
      */
-    public function recentForAdmin(int $limit = 50): Collection
+    public function pendingForAdmin(int $limit = 100): Collection
+    {
+        return $this->listForAdmin(false, null, null, $limit);
+    }
+
+    /**
+     * @return Collection<int, array<string, mixed>>
+     */
+    public function seenForAdmin(string $from, string $to, int $limit = 200): Collection
+    {
+        return $this->listForAdmin(true, $from, $to, $limit);
+    }
+
+    public function seenCount(string $from, string $to): int
+    {
+        if (! $this->tableReady()) {
+            return 0;
+        }
+
+        $query = WebUserAdminNotification::query()->where('is_read', 1);
+        $this->applySeenDateFilter($query, $from, $to);
+
+        return (int) $query->count();
+    }
+
+    /**
+     * @return Collection<int, array<string, mixed>>
+     */
+    private function listForAdmin(bool $seen, ?string $from, ?string $to, int $limit): Collection
     {
         if (! $this->tableReady()) {
             return collect();
         }
 
         $list = app(WebUserListService::class);
-
-        return WebUserAdminNotification::query()
+        $query = WebUserAdminNotification::query()
             ->with(['user.getWebPersonalDetails', 'user.getWebBusinessDetails', 'user.getWebUserAttachment', 'user.getWebUserSubscription'])
-            ->orderBy('is_read')
-            ->orderByDesc('updated_at')
+            ->where('is_read', $seen ? 1 : 0)
+            ->orderByDesc($seen ? 'read_at' : 'updated_at')
             ->orderByDesc('id')
-            ->limit($limit)
-            ->get()
-            ->map(function (WebUserAdminNotification $notification) use ($list) {
-                $user = $notification->user;
-                $stage = $user ? $list->onboardingStage($user) : (string) ($notification->stage_label ?? '');
+            ->limit($limit);
 
-                return [
-                    'id' => (int) $notification->id,
-                    'user_id' => (int) $notification->user_id,
-                    'name' => $user ? (trim((string) $user->name) !== '' ? $user->name : 'User #'.$user->id) : 'User #'.$notification->user_id,
-                    'email' => $user->email ?? '',
-                    'mobile' => $user->mobile ?? ($user->phone ?? ''),
-                    'message' => (string) $notification->message,
-                    'changes' => $this->storedChanges($notification),
-                    'stage' => $stage,
-                    'is_read' => (int) $notification->is_read === 1,
-                    'updated_at' => $this->formatTime($notification->updated_at ?? $notification->created_at),
-                ];
+        if ($seen) {
+            $this->applySeenDateFilter($query, (string) $from, (string) $to);
+        }
+
+        return $query->get()->map(function (WebUserAdminNotification $notification) use ($list) {
+            $user = $notification->user;
+            $stage = $user ? $list->onboardingStage($user) : (string) ($notification->stage_label ?? '');
+            $when = $notification->is_read
+                ? ($notification->read_at ?? $notification->updated_at ?? $notification->created_at)
+                : ($notification->updated_at ?? $notification->created_at);
+
+            return [
+                'id' => (int) $notification->id,
+                'user_id' => (int) $notification->user_id,
+                'name' => $user ? (trim((string) $user->name) !== '' ? $user->name : 'User #'.$user->id) : 'User #'.$notification->user_id,
+                'email' => $user->email ?? '',
+                'mobile' => $user->mobile ?? ($user->phone ?? ''),
+                'message' => (string) $notification->message,
+                'changes' => $this->storedChanges($notification),
+                'stage' => $stage,
+                'is_read' => (int) $notification->is_read === 1,
+                'updated_at' => $this->formatTime($when),
+            ];
+        });
+    }
+
+    private function applySeenDateFilter($query, string $from, string $to): void
+    {
+        if ($from !== '') {
+            $start = Carbon::parse($from, 'Asia/Kolkata')->startOfDay();
+            $query->where(function ($q) use ($start) {
+                $q->where('read_at', '>=', $start)
+                    ->orWhere(function ($fallback) use ($start) {
+                        $fallback->whereNull('read_at')->where('updated_at', '>=', $start);
+                    });
             });
+        }
+        if ($to !== '') {
+            $end = Carbon::parse($to, 'Asia/Kolkata')->endOfDay();
+            $query->where(function ($q) use ($end) {
+                $q->where('read_at', '<=', $end)
+                    ->orWhere(function ($fallback) use ($end) {
+                        $fallback->whereNull('read_at')->where('updated_at', '<=', $end);
+                    });
+            });
+        }
     }
 
     public function markRead(int $id): void

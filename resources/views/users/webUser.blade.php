@@ -7,6 +7,16 @@
     $stageCounts = $stageCounts ?? [];
     $accountUpdateNotifications = $accountUpdateNotifications ?? collect();
     $accountUpdateUnreadCount = (int) ($accountUpdateUnreadCount ?? 0);
+    $accountUpdateSeenCount = (int) ($accountUpdateSeenCount ?? 0);
+    $accountUpdateTab = $accountUpdateTab ?? 'pending';
+    $seenFrom = $seenFrom ?? '';
+    $seenTo = $seenTo ?? '';
+    $accountTabQuery = array_filter([
+        'stage' => $stage !== 'all' ? $stage : null,
+        'from' => $from ?? null,
+        'to' => $to ?? null,
+        'q' => $search ?? null,
+    ]);
 @endphp
     <div class="content-wrapper">
         <section class="content-header">
@@ -40,8 +50,52 @@
                         </div>
                         <div class="box-body">
                             <p class="text-muted" style="margin-top:0;">Shown when a web user updates personal details, business details, or documents. Each row includes that user's current stage, and the previous and new value for every changed field.</p>
+                            <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px;">
+                                <a href="{{ route('web.user', array_merge($accountTabQuery, ['account_tab' => 'pending'])) }}"
+                                   class="btn btn-sm {{ $accountUpdateTab === 'pending' ? 'btn-primary' : 'btn-default' }}">
+                                    Pending
+                                    <span class="badge" style="margin-left:4px;background:{{ $accountUpdateTab === 'pending' ? 'rgba(255,255,255,0.25)' : '#777' }};">{{ $accountUpdateUnreadCount }}</span>
+                                </a>
+                                <a href="{{ route('web.user', array_merge($accountTabQuery, ['account_tab' => 'seen', 'seen_from' => $seenFrom, 'seen_to' => $seenTo])) }}"
+                                   class="btn btn-sm {{ $accountUpdateTab === 'seen' ? 'btn-primary' : 'btn-default' }}">
+                                    Seen
+                                    <span class="badge" style="margin-left:4px;background:{{ $accountUpdateTab === 'seen' ? 'rgba(255,255,255,0.25)' : '#777' }};">{{ $accountUpdateSeenCount }}</span>
+                                </a>
+                            </div>
+                            @if($accountUpdateTab === 'seen')
+                                <form method="GET" action="{{ route('web.user') }}" class="form-inline" style="display:flex;gap:10px;align-items:flex-end;flex-wrap:wrap;margin-bottom:12px;">
+                                    <input type="hidden" name="account_tab" value="seen">
+                                    @if($stage !== 'all')
+                                        <input type="hidden" name="stage" value="{{ $stage }}">
+                                    @endif
+                                    @if(!empty($from))
+                                        <input type="hidden" name="from" value="{{ $from }}">
+                                    @endif
+                                    @if(!empty($to))
+                                        <input type="hidden" name="to" value="{{ $to }}">
+                                    @endif
+                                    @if(!empty($search))
+                                        <input type="hidden" name="q" value="{{ $search }}">
+                                    @endif
+                                    <div class="form-group">
+                                        <label for="seen_from" style="margin-right:5px">From</label>
+                                        <input type="date" id="seen_from" name="seen_from" class="form-control" value="{{ $seenFrom }}">
+                                    </div>
+                                    <div class="form-group">
+                                        <label for="seen_to" style="margin-right:5px">To</label>
+                                        <input type="date" id="seen_to" name="seen_to" class="form-control" value="{{ $seenTo }}">
+                                    </div>
+                                    <button type="submit" class="btn btn-primary btn-sm">Apply</button>
+                                </form>
+                            @endif
                             @if($accountUpdateNotifications->isEmpty())
-                                <p class="text-muted" style="margin-bottom:0;">No account updates yet.</p>
+                                <p class="text-muted" style="margin-bottom:0;">
+                                    @if($accountUpdateTab === 'seen')
+                                        No seen account updates in this date range.
+                                    @else
+                                        No pending account updates.
+                                    @endif
+                                </p>
                             @else
                                 <div class="table-responsive">
                                     <table class="table table-bordered table-striped" id="web-user-account-updates-table">
@@ -118,6 +172,11 @@
                         <div style="padding: 10px">
                             <form method="GET" action="{{ route('web.user') }}" id="web-users-filter-form" class="form-inline" style="display:flex;gap:10px;align-items:flex-end;flex-wrap:wrap;">
                                 <input type="hidden" name="stage" value="{{ $stage }}">
+                                <input type="hidden" name="account_tab" value="{{ $accountUpdateTab }}">
+                                @if($accountUpdateTab === 'seen')
+                                    <input type="hidden" name="seen_from" value="{{ $seenFrom }}">
+                                    <input type="hidden" name="seen_to" value="{{ $seenTo }}">
+                                @endif
                                 <div class="form-group">
                                     <label for="from" style="margin-right:5px">Joined From</label>
                                     <input type="date" id="from" name="from" class="form-control" value="{{ $from ?? '' }}">
@@ -162,6 +221,9 @@
                                                 'from' => $from ?? null,
                                                 'to' => $to ?? null,
                                                 'q' => $search ?? null,
+                                                'account_tab' => $accountUpdateTab,
+                                                'seen_from' => $accountUpdateTab === 'seen' ? $seenFrom : null,
+                                                'seen_to' => $accountUpdateTab === 'seen' ? $seenTo : null,
                                             ])) }}"
                                            class="btn btn-sm {{ $pillClass }}"
                                            title="{{ $detail }}"

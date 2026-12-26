@@ -1,3 +1,7 @@
+@php
+    $mail = $data ?? [];
+    $query = $mail['query'] ?? [];
+@endphp
 <div style="font-family: Helvetica,Arial,sans-serif;min-width:1000px;overflow:auto;line-height:2">
   <div style="margin:50px auto;width:70%;padding:20px 0">
     <div style="border-bottom:1px solid #eee">
@@ -7,19 +11,19 @@
     <p>Dear Team, You got a new buy query. </p>
 
     <ul>
-      <li> Buyer: {{ $username }} </li>
-      <li> Email: {{ $email }} </li>
-      <li> mobile: {{ $mobile }} </li>
-      <li> Country: {{ $country }} </li>
+      <li> Buyer: {{ $mail['username'] ?? '' }} </li>
+      <li> Email: {{ $mail['email'] ?? '' }} </li>
+      <li> mobile: {{ $mail['mobile'] ?? '' }} </li>
+      <li> Country: {{ $mail['country'] ?? '' }} </li>
     </ul>
     <br>
     <br>
     <ul>
-      <li>Quality Name: {{ $query['qualityName'] }}</li>
-      <li>Port Name: {{ $query['portName'] }}</li>
-      <li>Packing: {{ $query['getPackingType']['bag_size'] }} {{ $query['getPackingType']['bag_type'] }}</li>
-      <li>Quantity: {{ $query['quantity'] }}</li>
-      <li>Remarks: {{ $query['remarks'] }}</li>
+      <li>Quality Name: {{ $query['qualityName'] ?? '' }}</li>
+      <li>Port Name: {{ $query['portName'] ?? '' }}</li>
+      <li>Packing: {{ $query['packing'] ?? '' }}</li>
+      <li>Quantity: {{ $query['quantity'] ?? '' }}</li>
+      <li>Remarks: {{ $query['remarks'] ?? '' }}</li>
     </ul>
 
     <p style="font-size:0.9em;">Regards,<br />SNJ Tradelink Pvt. Ltd.</p>
