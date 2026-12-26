@@ -551,14 +551,12 @@ class MasterController extends Controller
 	{
 		[$from, $to, $packing] = $this->resolveCalculatorFilters($request);
 
-		$query = QualityMaster::get()->map(function($query){
-			return $query->id;
-		});
+		$qualityIds = QualityMaster::query()->pluck('id');
 		// Default to the latest date present in USD_prices (not today),
 		// so restored backup data (e.g. 2026-04-01) still lists instead of showing empty.
 		// If today is not added yet, this shows the last day that has prices.
 		$today = Carbon::now()->format('Y-m-d');
-		$latest = USD_prices::whereIn('rice', $query)->orderBy('created_at', 'DESC')->value('created_at');
+		$latest = USD_prices::whereIn('rice', $qualityIds)->orderBy('created_at', 'DESC')->value('created_at');
 		$maxDate = $latest ? Carbon::parse($latest)->format('Y-m-d') : null;
 		if ($from === null && $to === null && $maxDate !== null) {
 			$from = $maxDate;
@@ -568,15 +566,10 @@ class MasterController extends Controller
 		$showingFallback = $request->input('from') === null && $request->input('to') === null
 			&& $maxDate !== null && $maxDate < $today;
 		$usdPriceQuery = USD_prices::with(['getRiceQuality','getUSDDefaultMaster'])
-			->whereIn('rice', $query)
+			->whereIn('rice', $qualityIds)
 			->orderBy('created_at', 'DESC');
 
-		if ($from) {
-			$usdPriceQuery->whereDate('created_at', '>=', $from);
-		}
-		if ($to) {
-			$usdPriceQuery->whereDate('created_at', '<=', $to);
-		}
+		$this->applyCalculatorCreatedAtRange($usdPriceQuery, $from, $to);
 		$packingIds = $this->calculatorPackingIds($packing);
 		if ($packingIds !== null) {
 			if ($packingIds === []) {
@@ -622,7 +615,7 @@ class MasterController extends Controller
 		// 	$usdPrice = USD_prices::with(['getRiceQuality','getUSDDefaultMaster'])->orderBy('id' , 'DESC')->where('status' , 1)->get();
 		// }
 
-		$riceName = QualityMaster::all();
+		$riceName = QualityMaster::query()->orderBy('id')->get();
 		$defaultValue = Defaultvalue::first();
 		$dollarRate = optional($defaultValue)->dollarvalue;
 		$packings = USD_defaultmaster::orderBy('bag_size')->orderBy('bag_type')->get(['id', 'bag_size', 'bag_type']);
@@ -708,6 +701,21 @@ class MasterController extends Controller
 			return Carbon::createFromFormat('Y-m-d', $value)->format('Y-m-d');
 		} catch (\Exception $e) {
 			return null;
+		}
+	}
+
+	/**
+	 * Inclusive calendar-day filter that can use a created_at index.
+	 *
+	 * @param  \Illuminate\Database\Eloquent\Builder  $query
+	 */
+	private function applyCalculatorCreatedAtRange($query, ?string $from, ?string $to): void
+	{
+		if ($from) {
+			$query->where('created_at', '>=', $from.' 00:00:00');
+		}
+		if ($to) {
+			$query->where('created_at', '<', Carbon::createFromFormat('Y-m-d', $to)->addDay()->format('Y-m-d').' 00:00:00');
 		}
 	}
 

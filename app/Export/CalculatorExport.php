@@ -48,8 +48,8 @@ class CalculatorExport implements FromQuery, WithMapping, WithHeadings, WithStyl
 
         $candidates = USD_prices::query()
             ->whereIn('rice', $qualityIds)
-            ->when($this->from, fn ($q) => $q->whereDate('created_at', '>=', $this->from))
-            ->when($this->to, fn ($q) => $q->whereDate('created_at', '<=', $this->to));
+            ->when($this->from, fn ($q) => $q->where('created_at', '>=', $this->from.' 00:00:00'))
+            ->when($this->to, fn ($q) => $q->where('created_at', '<', date('Y-m-d', strtotime($this->to.' +1 day')).' 00:00:00'));
 
         if ($this->packingIds !== null) {
             if ($this->packingIds === []) {
