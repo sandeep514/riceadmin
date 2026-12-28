@@ -161,7 +161,7 @@ class PortalUsdRegisteredOtpTest extends TestCase
 
     public function test_verify_otp_after_app_usd_registration_returns_basic_details_and_skips_reregistration(): void
     {
-        User::create([
+        $appUser = User::create([
             'name' => 'USD Buyer',
             'email' => 'usd-buyer@example.com',
             'mobile' => 'usd-buyer@example.com',
@@ -182,12 +182,16 @@ class PortalUsdRegisteredOtpTest extends TestCase
             'platform' => 'web',
         ]);
         $save->assertOk()->assertJson(['status' => true]);
+        $save->assertJsonPath('data.user_id', $appUser->id);
 
+        $this->assertSame(1, User::query()->where('email', 'usd-buyer@example.com')->count());
         $portalUser = User::query()
-            ->where('userType', 2)
             ->where('email', 'usd-buyer@example.com')
             ->first();
+        $this->assertSame($appUser->id, (int) $portalUser->id);
         $this->assertNotNull($portalUser);
+        $this->assertSame(1, (int) $portalUser->userType);
+        $this->assertSame('app', $portalUser->user_from);
 
         $verify = $this->postJson('/api/portal/verify/otp', [
             'user_id' => $portalUser->id,
@@ -234,13 +238,188 @@ class PortalUsdRegisteredOtpTest extends TestCase
             'hasBasicDetails' => true,
             'hasActivePlan' => true,
         ]);
+        $this->assertSame($appUser->id, (int) $login->json('data.id'));
         $this->assertSame('Gulf Rice LLC', $login->json('data.companyname'));
         $this->assertSame(5, (int) $login->json('data.usd_role'));
         $this->assertTrue(WebUserSubscriptionModel::query()->where('user_id', $portalUser->id)->exists());
+
+        $this->postJson('/api/save/user', [
+            'email' => 'usd-buyer@example.com',
+        ])->assertOk();
+        $this->assertSame(1, User::query()->where('email', 'usd-buyer@example.com')->count());
+        $this->assertSame($appUser->id, (int) User::query()->where('email', 'usd-buyer@example.com')->value('id'));
         $this->assertSame(
             Carbon::now()->addYears(2)->format('Y-m-d'),
             (string) $login->json('planDetails.period_end')
         );
+    }
+
+    public function test_duplicate_with_active_paid_plan_is_preferred(): void
+    {
+        User::create(['email' => 'dup@example.com', 'mobile' => 'dup@example.com', 'userType' => 1, 'user_from' => 'app']);
+        $paid = User::create(['email' => 'dup@example.com', 'mobile' => 'dup@example.com', 'userType' => 2, 'user_from' => 'web']);
+        WebUserSubscriptionModel::create([
+            'user_id' => $paid->id,
+            'plan_id' => 9,
+            'payment_id' => 'pay_1',
+            'order_id' => 'order_1',
+            'subscription_type' => 'yearly',
+            'subscription_of' => 'usd',
+            'period_start' => Carbon::now()->format('Y-m-d'),
+            'period_end' => Carbon::now()->addYear()->format('Y-m-d'),
+            'status' => 1,
+        ]);
+
+        $this->postJson('/api/portal/save/user', ['email' => 'dup@example.com', 'platform' => 'web'])
+            ->assertOk()
+            ->assertJsonPath('data.user_id', $paid->id);
+    }
+
+    public function test_ionic_account_keeps_its_fields_and_paid_plan_on_portal(): void
+    {
+        Schema::dropIfExists('orders');
+        Schema::create('orders', function (Blueprint $t) {
+            $t->increments('id');
+            $t->integer('user_id');
+            $t->string('start_date')->nullable();
+            $t->string('end_date')->nullable();
+            $t->string('amount')->nullable();
+        });
+
+        $expiry = Carbon::now()->addYears(3)->format('Y-m-d');
+        $ionic = User::create([
+            'name' => 'Ionic Buyer',
+            'email' => 'ionic@example.com',
+            'mobile' => '971500000000',
+            'companyname' => 'Ionic Co',
+            'role' => 0,
+            'usd_role' => 5,
+            'userType' => 1,
+            'user_from' => 'app',
+            'status' => 1,
+            'is_INR_active' => 0,
+            'is_usd_active' => 1,
+            'expired_on' => $expiry,
+        ]);
+        DB::table('orders')->insert([
+            'user_id' => $ionic->id,
+            'start_date' => Carbon::now()->subMonths(2)->format('Y-m-d'),
+            'end_date' => Carbon::now()->addMonths(10)->format('Y-m-d'),
+            'amount' => '100',
+        ]);
+
+        $this->postJson('/api/portal/save/user', ['email' => 'ionic@example.com', 'platform' => 'web'])
+            ->assertOk()
+            ->assertJsonPath('data.user_id', $ionic->id);
+
+        $verify = $this->postJson('/api/portal/verify/otp', [
+            'user_id' => $ionic->id,
+            'otp' => (string) $ionic->fresh()->otp,
+            'platform' => 'web',
+        ]);
+        $verify->assertOk()->assertJson(['status' => true, 'hasActivePlan' => true, 'hasBasicDetails' => true]);
+        $this->assertSame(5, (int) $verify->json('data.role'));
+        $this->assertSame('yearly', $verify->json('planDetails.subscription_type'));
+        $this->assertSame(1, WebUserSubscriptionModel::where('user_id', $ionic->id)->count());
+
+        $ionic->refresh();
+        $this->assertSame(0, (int) $ionic->role);
+        $this->assertSame(5, (int) $ionic->usd_role);
+        $this->assertSame(1, (int) $ionic->userType);
+        $this->assertSame($expiry, (string) $ionic->expired_on);
+    }
+
+    public function test_domestic_ionic_market_flags_are_preserved(): void
+    {
+        $ionic = User::create([
+            'name' => 'Domestic',
+            'email' => 'domestic@example.com',
+            'mobile' => '9876500000',
+            'companyname' => 'Domestic Co',
+            'role' => 5,
+            'usd_role' => 6,
+            'userType' => 1,
+            'user_from' => 'app',
+            'is_INR_active' => 1,
+            'is_usd_active' => 1,
+        ]);
+
+        $this->postJson('/api/portal/save/user', ['email' => 'domestic@example.com', 'platform' => 'web'])->assertOk();
+        $this->postJson('/api/portal/verify/otp', [
+            'user_id' => $ionic->id,
+            'otp' => (string) $ionic->fresh()->otp,
+            'platform' => 'web',
+        ])->assertOk();
+
+        $ionic->refresh();
+        $this->assertSame(1, (int) $ionic->is_INR_active);
+        $this->assertSame(1, (int) $ionic->is_usd_active);
+    }
+
+    public function test_admin_account_cannot_use_portal(): void
+    {
+        User::create(['email' => 'admin@example.com', 'mobile' => '9000000000', 'role' => 2, 'userType' => 1, 'api_token' => 'admin-token']);
+
+        $this->postJson('/api/portal/login/user', ['email' => 'admin@example.com', 'platform' => 'web'])->assertStatus(403);
+        $this->postJson('/api/portal/save/user', ['mobile' => '9000000000', 'platform' => 'web'])->assertStatus(403);
+        $this->assertSame(1, User::count());
+
+        $this->withHeaders(['Authorization' => 'Bearer admin-token', 'X-Platform' => 'web'])
+            ->getJson('/api/portal/get/user/details/'.User::value('id'))
+            ->assertStatus(403);
+    }
+
+    public function test_portal_accepts_any_user_type_and_source(): void
+    {
+        $user = User::create([
+            'email' => 'other@example.com',
+            'mobile' => 'other@example.com',
+            'userType' => 3,
+            'user_from' => 'partner',
+            'otp' => 4321,
+        ]);
+
+        $login = $this->postJson('/api/portal/verify/otp/login', [
+            'email' => 'other@example.com',
+            'otp' => '4321',
+            'platform' => 'web',
+        ])->assertOk();
+
+        $this->withHeaders(['Authorization' => 'Bearer '.$login->json('token'), 'X-Platform' => 'web'])
+            ->getJson('/api/portal/get/user/details/'.$user->id)
+            ->assertOk();
+    }
+
+    public function test_web_login_reuses_existing_app_account_with_the_same_email(): void
+    {
+        $appUser = User::create([
+            'name' => 'App Buyer',
+            'email' => 'sandeep@gmail.com',
+            'mobile' => 'sandeep@gmail.com',
+            'userType' => 1,
+            'user_from' => 'app',
+            'status' => 1,
+            'is_usd_active' => 1,
+        ]);
+
+        $loginStart = $this->postJson('/api/portal/login/user', [
+            'email' => 'sandeep@gmail.com',
+            'platform' => 'web',
+        ]);
+        $loginStart->assertOk()->assertJson(['status' => true]);
+        $loginStart->assertJsonPath('data.id', $appUser->id);
+
+        $this->assertSame(1, User::query()->where('email', 'sandeep@gmail.com')->count());
+        $this->assertSame(1, (int) $appUser->fresh()->userType);
+        $this->assertSame('app', $appUser->fresh()->user_from);
+
+        $login = $this->postJson('/api/portal/verify/otp/login', [
+            'email' => 'sandeep@gmail.com',
+            'otp' => (string) $appUser->fresh()->otp,
+            'platform' => 'web',
+        ]);
+        $login->assertOk()->assertJson(['status' => true]);
+        $this->assertSame($appUser->id, (int) $login->json('data.id'));
     }
 
     public function test_portal_usd_registration_fields_are_saved_and_returned_after_otp(): void
@@ -314,5 +493,69 @@ class PortalUsdRegisteredOtpTest extends TestCase
             'hasBasicDetails' => true,
             'hasActivePlan' => true,
         ]);
+    }
+
+    public function test_portal_does_not_add_duplicate_accounts_for_formatted_identifiers(): void
+    {
+        $mobileUser = User::create([
+            'mobile' => '+91 98765-43210',
+            'userType' => 1,
+            'user_from' => 'app',
+            'role' => 5,
+        ]);
+        $emailUser = User::create([
+            'mobile' => ' Stored@Example.com ',
+            'userType' => 1,
+            'user_from' => 'app',
+            'role' => 5,
+        ]);
+
+        $this->postJson('/api/portal/login/user', ['mobile' => '9876543210', 'platform' => 'web'])
+            ->assertOk()
+            ->assertJsonPath('data.id', $mobileUser->id);
+        $this->postJson('/api/portal/save/user', ['mobile' => '09876543210', 'platform' => 'web'])
+            ->assertOk()
+            ->assertJsonPath('data.user_id', $mobileUser->id);
+        $this->postJson('/api/portal/save/user', ['email' => 'stored@example.com', 'platform' => 'web'])
+            ->assertOk()
+            ->assertJsonPath('data.user_id', $emailUser->id);
+        $this->postJson('/api/portal/save/user', [
+            'email' => 'new-address@example.com',
+            'mobile' => '9876543210',
+            'platform' => 'web',
+        ])->assertStatus(422);
+
+        $this->assertSame(2, User::count());
+
+        $this->postJson('/api/portal/save/user', ['mobile' => '+919123456780', 'platform' => 'web'])->assertOk();
+        $this->postJson('/api/portal/login/user', ['mobile' => '9123456780', 'platform' => 'web'])->assertOk();
+        $this->assertSame(1, User::where('mobile', '9123456780')->count());
+        $this->assertSame(3, User::count());
+    }
+
+    public function test_profile_update_rejects_email_used_by_another_account(): void
+    {
+        User::create([
+            'mobile' => 'Taken@Example.com',
+            'userType' => 1,
+            'user_from' => 'app',
+            'role' => 5,
+        ]);
+        $user = User::create([
+            'mobile' => '9876543210',
+            'userType' => 2,
+            'user_from' => 'web',
+            'role' => 5,
+            'api_token' => 'profile-token',
+        ]);
+
+        $this->withHeaders(['Authorization' => 'Bearer profile-token', 'X-Platform' => 'web'])
+            ->postJson('/api/portal/update/user/details', [
+                'user_id' => $user->id,
+                'personal_details' => ['firstname' => 'Test', 'email' => 'taken@example.com'],
+            ])
+            ->assertStatus(422);
+
+        $this->assertNull($user->fresh()->email);
     }
 }

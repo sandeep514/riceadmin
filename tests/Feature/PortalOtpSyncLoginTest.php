@@ -113,31 +113,23 @@ class PortalOtpSyncLoginTest extends TestCase
         });
     }
 
-    public function test_login_otp_is_written_to_app_and_web_portal_rows(): void
+    public function test_login_otp_is_written_only_to_the_chosen_account(): void
     {
         $appUser = User::create([
-            'name' => 'App Portal User',
+            'name' => 'App User',
             'email' => 'shared@example.com',
             'mobile' => 'shared@example.com',
             'otp' => 1111,
-            'userType' => 2,
+            'userType' => 1,
             'user_from' => 'app',
         ]);
         $webUser = User::create([
-            'name' => 'Web Portal User',
+            'name' => 'Web User',
             'email' => 'shared@example.com',
             'mobile' => 'shared@example.com',
             'otp' => 2222,
             'userType' => 2,
             'user_from' => 'web',
-        ]);
-        $legacyAppUser = User::create([
-            'name' => 'Legacy App User',
-            'email' => 'legacy@example.com',
-            'mobile' => 'shared@example.com',
-            'otp' => 3333,
-            'userType' => 1,
-            'user_from' => 'app',
         ]);
 
         $response = $this->postJson('/api/portal/login/user', [
@@ -146,17 +138,11 @@ class PortalOtpSyncLoginTest extends TestCase
         ]);
 
         $response->assertOk()->assertJson(['status' => true]);
-
-        $appUser->refresh();
-        $webUser->refresh();
-        $legacyAppUser->refresh();
-
-        $this->assertNotSame(1111, (int) $appUser->otp);
-        $this->assertSame((int) $webUser->otp, (int) $appUser->otp);
-        $this->assertSame(3333, (int) $legacyAppUser->otp);
+        $this->assertSame($appUser->id, (int) $response->json('data.id'));
+        $this->assertSame(2222, (int) $webUser->fresh()->otp);
     }
 
-    public function test_web_and_mobile_can_verify_the_shared_otp(): void
+    public function test_web_and_mobile_use_the_same_account(): void
     {
         $appUser = User::create([
             'name' => 'App Portal User',
@@ -169,7 +155,7 @@ class PortalOtpSyncLoginTest extends TestCase
             'is_active_by_admin' => 1,
             'is_deactivated' => 0,
         ]);
-        $webUser = User::create([
+        User::create([
             'name' => 'Web Portal User',
             'email' => 'login@example.com',
             'mobile' => 'login@example.com',
@@ -186,7 +172,7 @@ class PortalOtpSyncLoginTest extends TestCase
             'platform' => 'web',
         ])->assertOk();
 
-        $otp = (string) $webUser->fresh()->otp;
+        $otp = (string) $appUser->fresh()->otp;
 
         $webLogin = $this->postJson('/api/portal/verify/otp/login', [
             'email' => 'login@example.com',
@@ -197,7 +183,7 @@ class PortalOtpSyncLoginTest extends TestCase
             'status' => true,
             'platform' => 'web',
         ]);
-        $this->assertSame($webUser->id, (int) $webLogin->json('data.id'));
+        $this->assertSame($appUser->id, (int) $webLogin->json('data.id'));
 
         $mobileLogin = $this->postJson('/api/portal/verify/otp/login', [
             'email' => 'login@example.com',

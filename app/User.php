@@ -68,6 +68,29 @@ class User extends Authenticatable
         return $this->user_token;
     }
 
+    /** Admin accounts share the users table and must never open a portal session. */
+    public const ADMIN_ROLE = 2;
+
+    public function canUsePortal(): bool
+    {
+        return (int) ($this->role ?? 0) !== self::ADMIN_ROLE;
+    }
+
+    public function scopePortalAccount($query)
+    {
+        $hasRole = app()->runningUnitTests()
+            ? Schema::hasColumn($this->getTable(), 'role')
+            : self::usersTableHasColumn('role');
+
+        if (! $hasRole) {
+            return $query;
+        }
+
+        return $query->where(function ($q) {
+            $q->whereNull('role')->orWhere('role', '!=', self::ADMIN_ROLE);
+        });
+    }
+
     /**
      * Find portal user by platform-scoped API token.
      * When $platform is web|mobile, matches only that column (same-platform sessions).

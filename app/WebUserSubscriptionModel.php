@@ -53,6 +53,11 @@ class WebUserSubscriptionModel extends Model
 
     public function hasDownloadableInvoice(): bool
     {
+        $paymentId = (string) $this->payment_id;
+        if (str_starts_with($paymentId, 'app_order_') || str_starts_with($paymentId, 'app_plan_')) {
+            return false;
+        }
+
         return strtolower((string) $this->subscription_type) !== 'trial';
     }
 

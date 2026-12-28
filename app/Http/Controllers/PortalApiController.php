@@ -439,7 +439,7 @@ class PortalApiController extends Controller
             ], 422);
         }
 
-        $user = User::where('id', $userId)->where('userType', 2)->first();
+        $user = User::where('id', $userId)->portalAccount()->first();
         if (! $user) {
             return response()->json(['status' => false, 'message' => 'User not found.'], 404);
         }
@@ -680,8 +680,12 @@ class PortalApiController extends Controller
             ], 422);
         }
 
+        if ($this->portalIdentifierBelongsToAdmin($identifier)) {
+            return response()->json(['status' => false, 'message' => 'This account cannot sign in to the portal.'], 403);
+        }
+
         $Newotp = rand(1000, 9999);
-        $user = $this->findOrCreatePortalOtpUser($identifier, $Newotp);
+        $user = $this->findOrCreatePortalOtpUser($identifier, $Newotp, $this->portalSecondaryMobileFromRequest($request, $identifier));
 
         if ($user) {
             $otpSent = $this->sendPortalOtp($user, $Newotp, $identifier);
@@ -742,9 +746,7 @@ class PortalApiController extends Controller
             ], 422);
         }
 
-        $user = User::where('email', $request->email)
-            ->where('userType', 2)
-            ->first();
+        $user = $this->findPortalUserByIdentifier(trim((string) $request->email));
 
         if (! $user || blank($user->password) || ! Hash::check($request->password, $user->password)) {
             return response()->json(['status' => false, 'message' => 'Wrong user credentials'], 401);
@@ -759,10 +761,15 @@ class PortalApiController extends Controller
      */
     private function portalLoginSuccessResponse(User $user, Request $request, string $message = 'Success')
     {
+        if (! $user->canUsePortal()) {
+            return response()->json(['status' => false, 'message' => 'This account cannot sign in to the portal.'], 403);
+        }
+
         if ($blocked = $this->portalAccessBlockedResponse($user)) {
             return $blocked;
         }
 
+        $this->ensureAppPlanOnPortal($user);
         $this->ensureUsdEmailTwoYearTrial($user);
         $user = $this->copyRegisteredUsdProfileOntoPortalUser($user);
 
@@ -773,7 +780,7 @@ class PortalApiController extends Controller
         auth('web')->login($user);
         $request->session()->save();
 
-        $data = User::where('id', $userId)->where('userType', 2)->with(array_merge(
+        $data = User::where('id', $userId)->portalAccount()->with(array_merge(
             $this->portalPersonalDetailsWithRelations(),
             [
                 'getWebBusinessDetails' => function ($q) {
@@ -798,6 +805,7 @@ class PortalApiController extends Controller
         }
 
         $this->hydratePersonalLocationRelations($data->getWebPersonalDetails);
+        $this->exposeUsdRoleAsPortalRole($data);
 
         $userArray = $data->toArray();
         $userArray['has_validation'] = $this->resolvePortalHasValidationMessage(
@@ -872,11 +880,15 @@ class PortalApiController extends Controller
             return response()->json(['status' => false, 'message' => 'Enter a valid email address.'], 422);
         }
 
+        if ($this->portalIdentifierBelongsToAdmin($identifier)) {
+            return response()->json(['status' => false, 'message' => 'This account cannot sign in to the portal.'], 403);
+        }
+
         $Newotp = rand(1000, 9999);
-        $user = $this->findOrCreatePortalOtpUser($identifier, $Newotp);
-        $marketFlags = $this->portalRegistrationMarketFlags($identifier);
-        $this->portalOtpUserQuery($identifier)->update($marketFlags);
+        $user = $this->findOrCreatePortalOtpUser($identifier, $Newotp, $this->portalSecondaryMobileFromRequest($request, $identifier));
+        $this->applyPortalMarketFlagsIfUnset($user, $this->portalRegistrationMarketFlags($identifier));
         $user = $user->fresh();
+        $this->ensureAppPlanOnPortal($user);
         $this->ensureUsdEmailTwoYearTrial($user);
         $otpSent = $this->sendPortalOtp($user, $Newotp, $identifier);
 
@@ -897,10 +909,13 @@ class PortalApiController extends Controller
         if ($request->has('user_id') && $request->has('otp') && $request->user_id != '' && $request->otp != '') {
             $user_id = $request->user_id;
             $otp = $request->otp;
-            $user = User::where(['id' => $user_id, 'otp' => $otp, 'userType' => 2])->first();
+            $user = User::where(['id' => $user_id, 'otp' => $otp])
+                ->portalAccount()
+                ->first();
 
             if ($user) {
-                $user->update($this->portalRegistrationMarketFlagsForUser($user));
+                $this->applyPortalMarketFlagsIfUnset($user, $this->portalRegistrationMarketFlagsForUser($user));
+                $this->ensureAppPlanOnPortal($user->fresh());
                 $this->ensureUsdEmailTwoYearTrial($user->fresh());
 
                 return $this->portalLoginSuccessResponse($user->fresh(), $request, 'OTP verified successfully');
@@ -923,12 +938,7 @@ class PortalApiController extends Controller
                 $smsUser = $user->first();
                 $mobile = (string) $smsUser->mobile;
                 $otpDestination = $this->portalOtpEmailDestination($smsUser);
-                $syncIdentifier = trim($mobile) !== '' ? trim($mobile) : trim((string) $smsUser->email);
-                if ($syncIdentifier !== '') {
-                    $this->syncPortalOtpForIdentifier($syncIdentifier, $otp);
-                } else {
-                    $smsUser->update(['otp' => $otp]);
-                }
+                $smsUser->update(['otp' => $otp]);
                 $smsUser = $smsUser->fresh();
                 $otpSent = $this->sendPortalOtp($smsUser, (string) $otp, $otpDestination !== '' ? $otpDestination : $mobile);
 
@@ -959,7 +969,7 @@ class PortalApiController extends Controller
     public function changePassword(Request $request)
     {
         $authUser = $request->user();
-        if (! $authUser || (int) ($authUser->userType ?? 0) !== 2) {
+        if (! $authUser || ! $authUser->canUsePortal()) {
             return response()->json([
                 'status' => false,
                 'message' => 'Authentication is required. Please sign in and try again.',
@@ -981,7 +991,7 @@ class PortalApiController extends Controller
             'password_confirmation' => $confirmation,
         ]);
 
-        $user = User::query()->where('id', (int) $authUser->id)->where('userType', 2)->first();
+        $user = User::query()->where('id', (int) $authUser->id)->portalAccount()->first();
         if (! $user) {
             return response()->json([
                 'status' => false,
@@ -1096,12 +1106,13 @@ class PortalApiController extends Controller
             $lastname = trim((string) ($personalDetails['lastname'] ?? ''));
             $email = trim((string) ($personalDetails['email'] ?? ''));
             $userEmailForMail = $email;
-            $previousUserEmail = trim((string) (User::query()->where('id', $user_id)->value('email') ?? ''));
+            $currentUser = User::query()->where('id', $user_id)->first(['email', 'mobile']);
+            $previousUserEmail = trim((string) ($currentUser->email ?? ''));
+            $currentMobile = trim((string) ($currentUser->mobile ?? ''));
 
             // Prevent duplicate web-user email during basic details save.
-            if ($email !== '') {
-                $emailAlreadyUsed = User::where('email', $email)
-                    ->where('user_from', 'web')
+            if ($email !== '' && strcasecmp($email, $previousUserEmail) !== 0 && strcasecmp($email, $currentMobile) !== 0) {
+                $emailAlreadyUsed = $this->matchPortalEmail(User::query(), $email)
                     ->where('id', '!=', $user_id)
                     ->exists();
 
@@ -1571,7 +1582,7 @@ class PortalApiController extends Controller
     public function getUserDetails($userId)
     {
         if ($userId != null) {
-            $userModel = User::where('id', $userId)->where('userType', 2)->with(array_merge(
+            $userModel = User::where('id', $userId)->portalAccount()->with(array_merge(
                 $this->portalPersonalDetailsWithRelations(),
                 [
                     'getWebBusinessDetails' => function ($q) {
@@ -1589,6 +1600,7 @@ class PortalApiController extends Controller
 
             $userModel = $this->copyRegisteredUsdProfileOntoPortalUser($userModel);
             $this->hydratePersonalLocationRelations($userModel->getWebPersonalDetails);
+            $this->exposeUsdRoleAsPortalRole($userModel);
 
             $user = $userModel->toArray();
             $user['has_validation'] = $this->resolvePortalHasValidationMessage(
@@ -1633,7 +1645,7 @@ class PortalApiController extends Controller
     public function deleteUser($userId)
     {
         if ($userId != null) {
-            $user = User::where('id', $userId)->where('userType', 2)->delete();
+            $user = User::where('id', $userId)->portalAccount()->delete();
             return response()->json(['status' => true, 'message' => 'user deleted successfully', 'data' => $user], 200);
         } else {
             return response()->json(['status' => false, 'message' => 'userid required', 'data' => []], 401);
@@ -2479,17 +2491,8 @@ class PortalApiController extends Controller
         }
 
         $platform = $this->resolveLoginPlatform($request);
-        $allowedFrom = config('portal.api_token_user_from', ['web']);
-        $allowNullFrom = (bool) config('portal.api_token_allow_null_user_from', true);
-
-        $user = User::findByPortalApiToken($token, function ($query) use ($allowedFrom, $allowNullFrom) {
-            $query->where('userType', 2)
-                ->where(function ($q) use ($allowedFrom, $allowNullFrom) {
-                    $q->whereIn('user_from', $allowedFrom);
-                    if ($allowNullFrom) {
-                        $q->orWhereNull('user_from')->orWhere('user_from', '');
-                    }
-                });
+        $user = User::findByPortalApiToken($token, function ($query) {
+            $query->portalAccount();
         }, $platform);
 
         if (! $user) {
@@ -2518,7 +2521,13 @@ class PortalApiController extends Controller
             return true;
         }
 
-        return $this->userHasUsdRegistration($user);
+        if ($this->userHasUsdRegistration($user)) {
+            return true;
+        }
+
+        return trim((string) ($user->name ?? '')) !== ''
+            && trim((string) ($user->companyname ?? '')) !== ''
+            && (int) ($user->role ?? 0) !== 0;
     }
 
     /**
@@ -2532,100 +2541,53 @@ class PortalApiController extends Controller
     }
 
     /**
-     * Copy a previously saved rest-of-world registration onto the portal user
-     * so logout/login can skip the registration form.
+     * Fill a blank company name from the saved business profile.
+     * role and usd_role are left as stored because the Ionic app reads them.
      */
     private function copyRegisteredUsdProfileOntoPortalUser(User $portalUser): User
     {
-        if ((int) ($portalUser->userType ?? 0) !== 2 || ! $this->portalUserIsUsdMarket($portalUser)) {
+        if (! $portalUser->canUsePortal() || ! $this->portalUserIsUsdMarket($portalUser)) {
             return $portalUser;
         }
 
-        $email = strtolower(trim((string) ($portalUser->email ?? '')));
-        if ($email === '' && $this->portalIdentifierIsEmail(trim((string) $portalUser->mobile))) {
-            $email = strtolower(trim((string) $portalUser->mobile));
-        }
-
-        $source = $email !== '' ? $this->findRegisteredUsdAppUser($email) : null;
-        $update = [];
-
-        $copyIfBlank = function (string $column, $value) use (&$update, $portalUser): void {
-            if (! Schema::hasColumn('users', $column)) {
-                return;
+        if (Schema::hasColumn('users', 'companyname') && trim((string) ($portalUser->companyname ?? '')) === '') {
+            $businessName = trim((string) (optional($portalUser->getWebBusinessDetails)->company_name ?? ''));
+            if ($businessName !== '') {
+                $portalUser->update(['companyname' => $businessName]);
             }
-            $current = trim((string) ($portalUser->{$column} ?? ''));
-            $incoming = is_string($value) ? trim($value) : $value;
-            if ($current === '' && $incoming !== null && $incoming !== '') {
-                $update[$column] = $incoming;
-            }
-        };
-
-        if ($source) {
-            $copyIfBlank('name', $source->name);
-            $copyIfBlank('companyname', $source->companyname);
-            $copyIfBlank('country', $source->country);
-            $copyIfBlank('zip_code', $source->zip_code);
-            $copyIfBlank('import_port', $source->import_port);
-            $copyIfBlank('address', $source->address);
-            $copyIfBlank('contact_person_name', $source->contact_person_name);
-            if (Schema::hasColumn('users', 'usd_role')
-                && (int) ($portalUser->usd_role ?? 0) === 0
-                && (int) ($source->usd_role ?? 0) !== 0) {
-                $update['usd_role'] = (int) $source->usd_role;
-            }
-            if (Schema::hasColumn('users', 'bagCategory')
-                && (int) ($portalUser->bagCategory ?? 0) === 0
-                && (int) ($source->bagCategory ?? 0) !== 0) {
-                $update['bagCategory'] = (int) $source->bagCategory;
-            }
-            if ((int) ($portalUser->role ?? 0) === 0 && (int) ($source->usd_role ?? 0) !== 0) {
-                $update['role'] = (int) $source->usd_role;
-            }
-        }
-
-        $businessName = trim((string) (optional($portalUser->getWebBusinessDetails)->company_name ?? ''));
-        if ($businessName !== '') {
-            $copyIfBlank('companyname', $businessName);
-        }
-        if (Schema::hasColumn('users', 'usd_role')
-            && (int) ($portalUser->usd_role ?? 0) === 0
-            && ! isset($update['usd_role'])) {
-            $role = (int) ($portalUser->role ?? 0);
-            if (in_array($role, [5, 6, 7, 8], true)) {
-                $update['usd_role'] = $role;
-            }
-        }
-
-        if ($update !== []) {
-            $portalUser->update($update);
         }
 
         return $portalUser;
     }
 
-    private function findRegisteredUsdAppUser(string $email): ?User
+    /**
+     * Ionic USD accounts keep role = 0 and store the role in usd_role.
+     * Show that role to the portal without saving it back.
+     */
+    private function exposeUsdRoleAsPortalRole(User $user): void
     {
-        $email = strtolower(trim($email));
-        if ($email === '' || ! $this->portalIdentifierIsEmail($email)) {
-            return null;
+        $usdRole = (int) ($user->usd_role ?? 0);
+        $role = (int) ($user->role ?? 0);
+        if ($usdRole === 0 && in_array($role, [5, 6, 7, 8], true) && $this->portalUserIsUsdMarket($user)) {
+            $user->setAttribute('usd_role', $role);
+            $user->syncOriginalAttribute('usd_role');
+
+            return;
+        }
+        if ($role !== 0 || $usdRole === 0) {
+            return;
         }
 
-        return User::query()
-            ->where('userType', 1)
-            ->where(function ($q) use ($email) {
-                $q->whereRaw('LOWER(email) = ?', [$email])
-                    ->orWhereRaw('LOWER(mobile) = ?', [$email]);
-            })
-            ->orderByDesc('id')
-            ->get()
-            ->first(function (User $user) {
-                return $this->userHasUsdRegistration($user);
-            });
+        $user->setAttribute('role', $usdRole);
+        $user->syncOriginalAttribute('role');
+        if ($user->relationLoaded('role_rel')) {
+            $user->setRelation('role_rel', Role::query()->find($usdRole));
+        }
     }
 
     private function applyPortalUsdRegistrationFields(Request $request, int $userId): void
     {
-        $user = User::where('id', $userId)->where('userType', 2)->first();
+        $user = User::where('id', $userId)->portalAccount()->first();
         if (! $user) {
             return;
         }
@@ -2772,7 +2734,7 @@ class PortalApiController extends Controller
     private function buildPortalSessionResponse(int $userId)
     {
         $data = User::where('id', $userId)
-            ->where('userType', 2)
+            ->portalAccount()
             ->with(array_merge(
                 $this->portalPersonalDetailsWithRelations(),
                 [
@@ -2801,6 +2763,7 @@ class PortalApiController extends Controller
         }
 
         $this->hydratePersonalLocationRelations($data->getWebPersonalDetails);
+        $this->exposeUsdRoleAsPortalRole($data);
 
         $hasActivePlan = (bool) $data->getWebUserSubscription;
         $hasBasicDetails = $this->portalUserHasBasicProfileDetails($data);
@@ -2956,7 +2919,7 @@ class PortalApiController extends Controller
 
         // Get user with relationships
         $user = User::where('id', $userId)
-            ->where('userType', 2)
+            ->portalAccount()
             ->with([
                 'getWebBusinessDetails' => function($q) {
                     return $q->with(['getCategoryDetails:id,category']);
@@ -2977,6 +2940,7 @@ class PortalApiController extends Controller
         }
 
         // Get user's role
+        $this->exposeUsdRoleAsPortalRole($user);
         $roleId = $user->role;
         if (!$roleId) {
             return response()->json([
@@ -3734,6 +3698,20 @@ class PortalApiController extends Controller
         return $this->portalRegistrationMarketFlags($mobile !== '' ? $mobile : 'mobile');
     }
 
+    /**
+     * Keep an existing account's market so the Ionic app keeps working.
+     *
+     * @param  array{is_INR_active:int, is_usd_active:int}  $flags
+     */
+    private function applyPortalMarketFlagsIfUnset(User $user, array $flags): void
+    {
+        if ((int) ($user->is_INR_active ?? 0) === 1 || (int) ($user->is_usd_active ?? 0) === 1) {
+            return;
+        }
+
+        $user->update($flags);
+    }
+
     private function portalUserIsUsdMarket(User $user): bool
     {
         return (int) ($user->is_usd_active ?? 0) === 1 && (int) ($user->is_INR_active ?? 0) !== 1;
@@ -3798,6 +3776,122 @@ class PortalApiController extends Controller
         return 0;
     }
 
+    private function parsePortalDate($value): ?Carbon
+    {
+        $value = trim((string) $value);
+        if ($value === '') {
+            return null;
+        }
+
+        try {
+            return Carbon::parse($value)->startOfDay();
+        } catch (\Throwable $e) {
+            return null;
+        }
+    }
+
+    /**
+     * Carry an active paid Ionic plan into web_user_subscription so the portal
+     * treats it as the user's active plan.
+     */
+    private function ensureAppPlanOnPortal(?User $user): void
+    {
+        if (! $user || ! Schema::hasTable('web_user_subscription')) {
+            return;
+        }
+
+        $today = Carbon::now()->startOfDay();
+        $start = null;
+        $end = null;
+        $reference = null;
+        $amount = null;
+
+        if (Schema::hasTable('orders')) {
+            $order = Order::where('user_id', $user->id)
+                ->whereDate('end_date', '>=', $today->format('Y-m-d'))
+                ->orderByDesc('end_date')
+                ->first();
+            if ($order) {
+                $start = $this->parsePortalDate($order->start_date ?? null);
+                $end = $this->parsePortalDate($order->end_date ?? null);
+                $reference = 'app_order_'.$order->id;
+                $amount = $order->amount ?? null;
+            }
+        }
+
+        if ($end === null) {
+            $transaction = trim((string) ($user->transaction_id ?? ''));
+            $expiry = $this->parsePortalDate($user->expired_on ?? null);
+            if ($transaction === '' || in_array(strtolower($transaction), ['trial', 'null', '0'], true)
+                || $expiry === null || $expiry->lt($today)
+                || WebUserSubscriptionModel::where('user_id', $user->id)->exists()) {
+                return;
+            }
+            $end = $expiry;
+            $reference = 'app_plan_'.$user->id.'_'.$expiry->format('Ymd');
+        }
+
+        $alreadyMirrored = WebUserSubscriptionModel::where('user_id', $user->id)
+            ->where('payment_id', $reference)
+            ->exists();
+        if ($alreadyMirrored) {
+            return;
+        }
+
+        $covered = WebUserSubscriptionModel::where('user_id', $user->id)
+            ->whereDate('period_end', '>=', $end->format('Y-m-d'))
+            ->where(function ($q) {
+                $q->where('status', 1)->orWhereNull('status');
+            })
+            ->exists();
+        if ($covered) {
+            return;
+        }
+
+        $start = $start ?: $today->copy();
+        $days = $start->diffInDays($end);
+        $type = $days >= 300 ? 'yearly' : ($days >= 150 ? 'half_yearly' : 'monthly');
+
+        $payload = [
+            'user_id' => (int) $user->id,
+            'plan_id' => $this->resolvePortalPlanIdForAppUser($user),
+            'payment_id' => $reference,
+            'order_id' => $reference,
+            'period_start' => $start->format('Y-m-d'),
+            'period_end' => $end->format('Y-m-d'),
+            'subscription_type' => $type,
+            'status' => 1,
+        ];
+        if ($amount !== null && is_numeric($amount) && Schema::hasColumn('web_user_subscription', 'amount')) {
+            $payload['amount'] = $amount;
+        }
+
+        WebUserSubscriptionModel::create($this->withSubscriptionOf($payload, (int) $user->id));
+    }
+
+    private function resolvePortalPlanIdForAppUser(User $user): int
+    {
+        if (! Schema::hasTable('web_plan')) {
+            return 0;
+        }
+
+        $marketColumn = $this->portalUserIsUsdMarket($user) ? 'is_USD' : 'is_INR';
+        $base = WebPlanModel::query()->where('status', 1);
+        if (Schema::hasColumn('web_plan', $marketColumn)) {
+            $base->where($marketColumn, 1);
+        }
+
+        $roleId = (int) ($user->role ?? 0) ?: (int) ($user->usd_role ?? 0);
+        if ($roleId > 0 && Schema::hasColumn('web_plan', 'role_id')) {
+            $planId = (clone $base)->where('role_id', $roleId)->orderByDesc('id')->value('id');
+            if ($planId) {
+                return (int) $planId;
+            }
+        }
+
+        return (int) ($base->orderByDesc('id')->value('id') ?? 0);
+    }
+
     /**
      * Email/USD portal users get a 2-year trial so they can use the portal without payment.
      */
@@ -3810,12 +3904,7 @@ class PortalApiController extends Controller
             return;
         }
 
-        $userIds = $this->portalOtpUserQuery(
-            trim((string) ($user->email ?: $user->mobile))
-        )->pluck('id')->all();
-        if ($userIds === []) {
-            $userIds = [(int) $user->id];
-        }
+        $userIds = [(int) $user->id];
 
         $planId = $this->resolveUsdTwoYearPlanId();
         $periodStart = Carbon::now()->format('Y-m-d');
@@ -3852,7 +3941,10 @@ class PortalApiController extends Controller
             ], $userId, 'USD'));
 
             if (Schema::hasColumn('users', 'expired_on')) {
-                User::where('id', $userId)->update(['expired_on' => $periodEnd]);
+                $currentExpiry = $this->parsePortalDate($user->expired_on ?? null);
+                if ($currentExpiry === null || $currentExpiry->lt(Carbon::parse($periodEnd))) {
+                    User::where('id', $userId)->update(['expired_on' => $periodEnd]);
+                }
             }
         }
     }
@@ -3873,78 +3965,209 @@ class PortalApiController extends Controller
 
     private function portalOtpUserQuery(string $identifier)
     {
-        $query = User::query()->where('userType', 2);
-
-        if ($this->portalIdentifierIsEmail($identifier)) {
-            $email = strtolower($identifier);
-            $query->where(function ($q) use ($identifier, $email) {
-                $q->where('mobile', $identifier)
-                    ->orWhere('mobile', $email)
-                    ->orWhereRaw('LOWER(email) = ?', [$email]);
-            });
-        } else {
-            $query->where('mobile', $identifier);
-        }
-
-        return $query;
+        return $this->matchPortalIdentifier(User::query()->portalAccount(), $identifier);
     }
 
-    private function findPortalUserByIdentifier(string $identifier, bool $webOnly = true): ?User
+    private function matchPortalIdentifier($query, string $identifier)
     {
-        $query = $this->portalOtpUserQuery($identifier);
-        if ($webOnly) {
-            $query->where('user_from', 'web');
+        $identifier = trim($identifier);
+        if ($this->portalIdentifierIsEmail($identifier)) {
+            return $this->matchPortalEmail($query, $identifier);
         }
 
-        return $query->orderBy('id')->first();
+        $mobile = $this->normalizePortalMobile($identifier);
+        if (! preg_match('/^[0-9]{10}$/', $mobile)) {
+            return $query->whereRaw('TRIM(mobile) = ?', [$identifier]);
+        }
+
+        $stored = "REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(TRIM(mobile), ' ', ''), '-', ''), '(', ''), ')', ''), '+', '')";
+
+        return $query->where(function ($q) use ($stored, $mobile, $identifier) {
+            $q->where('mobile', $identifier)
+                ->orWhereRaw($stored.' IN (?, ?, ?)', [$mobile, '91'.$mobile, '0'.$mobile]);
+        });
+    }
+
+    private function matchPortalEmail($query, string $email)
+    {
+        $email = strtolower(trim($email));
+
+        return $query->where(function ($q) use ($email) {
+            $q->whereRaw('LOWER(TRIM(email)) = ?', [$email])
+                ->orWhereRaw('LOWER(TRIM(mobile)) = ?', [$email]);
+        });
+    }
+
+    private function normalizePortalMobile(string $mobile): string
+    {
+        $mobile = trim($mobile);
+        if (! preg_match('/^\+?[0-9\s\-()]+$/', $mobile)) {
+            return $mobile;
+        }
+
+        $digits = preg_replace('/\D+/', '', $mobile);
+        if (strlen($digits) === 12 && str_starts_with($digits, '91')) {
+            return substr($digits, 2);
+        }
+        if (strlen($digits) === 11 && str_starts_with($digits, '0')) {
+            return substr($digits, 1);
+        }
+
+        return strlen($digits) === 10 ? $digits : $mobile;
+    }
+
+    private function portalSecondaryMobileFromRequest(Request $request, string $identifier): ?string
+    {
+        if (! $this->portalIdentifierIsEmail($identifier)) {
+            return null;
+        }
+
+        $mobile = trim((string) $request->input('mobile', ''));
+        if ($mobile === '' || strcasecmp($mobile, $identifier) === 0) {
+            return null;
+        }
+
+        return $mobile;
     }
 
     /**
-     * Write the same OTP onto every portal row for this mobile/email so app and web login both work.
+     * Serialize account creation per email/mobile so parallel requests cannot insert twice.
      */
-    private function syncPortalOtpForIdentifier(string $identifier, $otp): void
+    private function withPortalAccountLock(array $identifiers, callable $callback)
     {
-        $this->portalOtpUserQuery($identifier)->update(['otp' => $otp]);
+        $connection = DB::connection();
+        if ($connection->getDriverName() !== 'mysql') {
+            return $callback();
+        }
+
+        $locks = collect($identifiers)
+            ->filter()
+            ->map(function (string $identifier) {
+                $key = $this->portalIdentifierIsEmail($identifier)
+                    ? strtolower(trim($identifier))
+                    : $this->normalizePortalMobile($identifier);
+
+                return 'portal_user_'.sha1($key);
+            })
+            ->unique()
+            ->sort()
+            ->values();
+
+        $held = [];
+        try {
+            foreach ($locks as $lock) {
+                $result = $connection->selectOne('SELECT GET_LOCK(?, 10) AS acquired', [$lock]);
+                if ((int) ($result->acquired ?? 0) !== 1) {
+                    throw new HttpResponseException(response()->json([
+                        'status' => false,
+                        'message' => 'Your request is already being processed. Please try again.',
+                    ], 429));
+                }
+                $held[] = $lock;
+            }
+
+            return $callback();
+        } finally {
+            foreach (array_reverse($held) as $lock) {
+                $connection->selectOne('SELECT RELEASE_LOCK(?) AS released', [$lock]);
+            }
+        }
+    }
+
+    private function portalIdentifierBelongsToAdmin(string $identifier): bool
+    {
+        if ($this->portalOtpUserQuery($identifier)->exists()) {
+            return false;
+        }
+
+        return $this->matchPortalIdentifier(User::query(), $identifier)->exists();
+    }
+
+    /**
+     * One account per email/mobile. While old duplicates remain, prefer the
+     * account with an active plan, otherwise the oldest account.
+     */
+    private function findPortalUserByIdentifier(string $identifier): ?User
+    {
+        $matches = $this->portalOtpUserQuery($identifier)->orderBy('id')->get();
+        if ($matches->count() <= 1) {
+            return $matches->first();
+        }
+
+        $ids = $matches->pluck('id')->map(fn ($id) => (int) $id)->all();
+        $today = Carbon::now()->format('Y-m-d');
+
+        $active = collect();
+        if (Schema::hasTable('web_user_subscription')) {
+            $active = WebUserSubscriptionModel::whereIn('user_id', $ids)
+                ->whereDate('period_end', '>=', $today)
+                ->where(function ($q) {
+                    $q->where('status', 1)->orWhereNull('status');
+                })
+                ->get(['user_id', 'subscription_type']);
+        }
+
+        $paidIds = $active
+            ->filter(fn ($row) => strtolower((string) $row->subscription_type) !== 'trial')
+            ->pluck('user_id')->map(fn ($id) => (int) $id)->all();
+        if (Schema::hasTable('orders')) {
+            $orderIds = Order::whereIn('user_id', $ids)
+                ->whereDate('end_date', '>=', $today)
+                ->pluck('user_id')->map(fn ($id) => (int) $id)->all();
+            $paidIds = array_merge($paidIds, $orderIds);
+        }
+        $paid = $matches->first(fn (User $user) => in_array((int) $user->id, $paidIds, true));
+        if ($paid) {
+            return $paid;
+        }
+
+        $activeIds = $active->pluck('user_id')->map(fn ($id) => (int) $id)->all();
+        $subscribed = $matches->first(fn (User $user) => in_array((int) $user->id, $activeIds, true));
+
+        return $subscribed ?: $matches->first();
     }
 
     private function findPortalUserForOtpLogin(string $identifier, string $otp, Request $request): ?User
     {
-        $matches = $this->portalOtpUserQuery($identifier)
-            ->orderBy('id')
-            ->get()
-            ->filter(function (User $user) use ($otp) {
-                return (string) $user->otp === $otp;
-            })
-            ->values();
-
-        if ($matches->isEmpty()) {
+        $user = $this->findPortalUserByIdentifier($identifier);
+        if (! $user || (string) $user->otp !== $otp) {
             return null;
         }
 
-        $platform = $this->resolveLoginPlatform($request);
-        if ($platform === 'mobile') {
-            $preferred = $matches->first(function (User $user) {
-                return in_array(strtolower(trim((string) $user->user_from)), ['app', 'mobile', 'android', 'ios'], true);
-            });
-        } else {
-            $preferred = $matches->first(function (User $user) {
-                return strtolower(trim((string) $user->user_from)) === 'web';
-            });
-        }
-
-        return $preferred ?: $matches->first();
+        return $user;
     }
 
-    private function findOrCreatePortalOtpUser(string $identifier, $otp): User
+    private function findOrCreatePortalOtpUser(string $identifier, $otp, ?string $secondaryMobile = null): User
     {
-        $user = $this->findPortalUserByIdentifier($identifier, true)
-            ?: $this->findPortalUserByIdentifier($identifier, false);
+        return $this->withPortalAccountLock(
+            [$identifier, $secondaryMobile],
+            fn () => $this->findOrCreatePortalOtpUserLocked($identifier, $otp, $secondaryMobile)
+        );
+    }
+
+    private function findOrCreatePortalOtpUserLocked(string $identifier, $otp, ?string $secondaryMobile): User
+    {
+        $user = $this->findPortalUserByIdentifier($identifier);
         $isEmail = $this->portalIdentifierIsEmail($identifier);
         $email = $isEmail ? strtolower($identifier) : null;
 
         if (! $user) {
+            if ($this->matchPortalIdentifier(User::query(), $identifier)->exists()) {
+                throw new HttpResponseException(response()->json([
+                    'status' => false,
+                    'message' => 'This account cannot sign in to the portal.',
+                ], 403));
+            }
+
+            if ($secondaryMobile !== null && $this->matchPortalIdentifier(User::query(), $secondaryMobile)->exists()) {
+                throw new HttpResponseException(response()->json([
+                    'status' => false,
+                    'message' => 'Mobile number is already in use. Please login with your existing account.',
+                ], 422));
+            }
+
             $payload = [
-                'mobile' => $isEmail ? $email : $identifier,
+                'mobile' => $isEmail ? $email : $this->normalizePortalMobile($identifier),
                 'otp' => $otp,
                 'userType' => 2,
                 'user_from' => 'web',
@@ -3956,13 +4179,12 @@ class PortalApiController extends Controller
             $user = User::create($payload);
         } else {
             $update = ['otp' => $otp];
-            if ($email !== null && trim((string) $user->email) === '') {
+            if ($email !== null && trim((string) $user->email) === ''
+                && ! $this->matchPortalEmail(User::query(), $email)->where('id', '!=', $user->id)->exists()) {
                 $update['email'] = $email;
             }
             $user->update($update);
         }
-
-        $this->syncPortalOtpForIdentifier($identifier, $otp);
 
         return $user->fresh();
     }
