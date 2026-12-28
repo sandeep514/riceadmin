@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use App\RiceForm;
 use App\RiceName;
@@ -841,7 +842,10 @@ class MasterController extends Controller
         $Fobmin 			= ( round($Fobmin) );
         $Fobmax 			= ( round($Fobmax) );
         
-        $qualityMaster = QualityMaster::where('id' , $riceName)->first();        
+        $qualityMaster = QualityMaster::where('id' , $riceName)->first();
+        if (! $qualityMaster) {
+            return back()->withErrors(['error' => 'Rice quality not found.']);
+        }
         if( $qualityMaster->quality_type_status == 1 ){
 	        $applied_for = 0;
         }else{
@@ -849,41 +853,46 @@ class MasterController extends Controller
         }
 
 		$fiftyKGbagPMT = USD_defaultmaster::where([ 'applied_for' => $applied_for , 'bag_size' => '50kg' ])->first();
+        if (! $fiftyKGbagPMT) {
+            return back()->withErrors(['error' => '50kg packing master not found.']);
+        }
 
 		$fiftyKGbagPMTPrice = $fiftyKGbagPMT->PMT_USD;
 
-        $selectedAppliedFor = USD_defaultmaster::where('applied_for' ,$applied_for)->get();
+        $selectedAppliedFor = USD_defaultmaster::where('applied_for' ,$applied_for)->get(['id', 'PMT_USD']);
+        $now = Carbon::now();
+        $rows = [];
 
-        if($selectedAppliedFor->count() > 0){
-        	foreach($selectedAppliedFor as $k => $v){
-        		$bag_size = $v->bag_size;
-        		$bag_id = $v->id;
-        		$bag_pmt = $v->PMT_USD;
-
-        		USD_prices::create([
-		        	'rice' => $riceName,
-		        	'ricemin' => $ricemin,
-		        	'ricemax' => $ricemax,
-		        	'transportmin' => $transportmin,
-		        	'transportmax' => $transportmax,
-		        	'category' => $category,
-		        	'charges' => $charges,
-		        	'dollarrate' => $dollarrate,
-		        	'percentageValue' => $percentageValue,
-		        	'totalMin' => $totalMin,
-		        	'totalMax' => $totalMax,
-		        	'exchangeRatemin' => $exchangeRatemin,
-		        	'exchangeRatemax' => $exchangeRatemax,
-		        	'fobmin' => round(((int)$Fobmin - (int)$fiftyKGbagPMTPrice) + (int)$bag_pmt),
-		        	'fobmax' => round(((int)$Fobmax - (int)$fiftyKGbagPMTPrice) + (int)$bag_pmt),
-		        	'status' => 1,
-		        	'usd_defaultMaster_id' => $bag_id,
-		        	'color_status' => $request->color_status
-		        ]);
-        	}
+        foreach ($selectedAppliedFor as $v) {
+            $rows[] = [
+                'rice' => $riceName,
+                'ricemin' => $ricemin,
+                'ricemax' => $ricemax,
+                'transportmin' => $transportmin,
+                'transportmax' => $transportmax,
+                'category' => $category,
+                'charges' => $charges,
+                'dollarrate' => $dollarrate,
+                'percentageValue' => $percentageValue,
+                'totalMin' => $totalMin,
+                'totalMax' => $totalMax,
+                'exchangeRatemin' => $exchangeRatemin,
+                'exchangeRatemax' => $exchangeRatemax,
+                'fobmin' => round(((int)$Fobmin - (int)$fiftyKGbagPMTPrice) + (int)$v->PMT_USD),
+                'fobmax' => round(((int)$Fobmax - (int)$fiftyKGbagPMTPrice) + (int)$v->PMT_USD),
+                'status' => 1,
+                'usd_defaultMaster_id' => $v->id,
+                'color_status' => $request->color_status,
+                'created_at' => $now,
+                'updated_at' => $now,
+            ];
         }
 
-
+        if ($rows !== []) {
+            DB::transaction(function () use ($rows) {
+                USD_prices::insert($rows);
+            });
+        }
 
         return back();
 	}
@@ -1060,19 +1069,34 @@ class MasterController extends Controller
 	}
 	public function updateToTodaysCalculation($id)
 	{
-		$usdprice = USD_prices::where('id' , $id)->get();
-		if($usdprice->count() > 0){
-			$usdpriceRice = $usdprice[0]->rice;
-			$usdPriceCreated_at = $usdprice[0]->created_at;
+		$usdprice = USD_prices::where('id' , $id)->first();
+		if($usdprice){
+			$usdpriceRice = $usdprice->rice;
+			$formatedCreatedAt = Carbon::parse($usdprice->created_at)->format('Y-m-d');
+			$dayStart = $formatedCreatedAt.' 00:00:00';
+			$nextDayStart = Carbon::createFromFormat('Y-m-d', $formatedCreatedAt)->addDay()->format('Y-m-d').' 00:00:00';
 
-			$formatCarbon = Carbon::parse($usdPriceCreated_at)->format('Y-m-d');
+			$insertedData = USD_prices::select('rice','ricemin','ricemax','transportmin','transportmax','category','charges','dollarrate','percentageValue','totalMin','totalMax','exchangeRatemin','exchangeRatemax','fobmin','fobmax','usd_defaultMaster_id','status','user_id','color_status')
+				->where('rice' , $usdpriceRice)
+				->where('created_at', '>=', $dayStart)
+				->where('created_at', '<', $nextDayStart)
+				->get()
+				->toArray();
 
-			$formatedCreatedAt = Carbon::parse($usdPriceCreated_at)->format('Y-m-d');
-
-			$insertedData = USD_prices::select('rice','ricemin','ricemax','transportmin','transportmax','category','charges','dollarrate','percentageValue','totalMin','totalMax','exchangeRatemin','exchangeRatemax','fobmin','fobmax','usd_defaultMaster_id','status','user_id','color_status')->where('rice' , $usdpriceRice)->whereDate('created_at' , $formatedCreatedAt)->get()->toArray();
-			foreach($insertedData as $k => $v){
-				USD_prices::create($v);
+			$now = Carbon::now();
+			$rows = [];
+			foreach ($insertedData as $v) {
+				$v['created_at'] = $now;
+				$v['updated_at'] = $now;
+				$rows[] = $v;
 			}
+
+			if ($rows !== []) {
+				DB::transaction(function () use ($rows) {
+					USD_prices::insert($rows);
+				});
+			}
+
 			return back();
 		}else{
 			dd('Something went wrong');
