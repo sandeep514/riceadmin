@@ -193,7 +193,7 @@ class PortalUsdRegisteredOtpTest extends TestCase
         $this->assertSame($appUser->id, (int) $portalUser->id);
         $this->assertNotNull($portalUser);
         $this->assertSame(2, (int) $portalUser->userType);
-        $this->assertSame('app', $portalUser->user_from);
+        $this->assertSame('web', $portalUser->user_from);
 
         $verify = $this->postJson('/api/portal/verify/otp', [
             'user_id' => $portalUser->id,
@@ -414,7 +414,7 @@ class PortalUsdRegisteredOtpTest extends TestCase
 
         $this->assertSame(1, User::query()->where('email', 'sandeep@gmail.com')->count());
         $this->assertSame(2, (int) $appUser->fresh()->userType);
-        $this->assertSame('app', $appUser->fresh()->user_from);
+        $this->assertSame('web', $appUser->fresh()->user_from);
 
         $login = $this->postJson('/api/portal/verify/otp/login', [
             'email' => 'sandeep@gmail.com',

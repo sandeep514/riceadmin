@@ -141,7 +141,8 @@ class PortalOtpSyncLoginTest extends TestCase
         $this->assertSame($appUser->id, (int) $response->json('data.id'));
         $this->assertSame(2, (int) $response->json('data.userType'));
         $this->assertSame(2, (int) $appUser->fresh()->userType);
-        $this->assertSame('app', $appUser->fresh()->user_from);
+        $this->assertSame('web', $appUser->fresh()->user_from);
+        $this->assertSame('web', $response->json('data.user_from'));
         $this->assertSame(2222, (int) $webUser->fresh()->otp);
     }
 
@@ -217,7 +218,7 @@ class PortalOtpSyncLoginTest extends TestCase
         ])->assertOk()->assertJson(['status' => true]);
 
         $this->assertSame(2, (int) $user->fresh()->userType);
-        $this->assertSame('app', $user->fresh()->user_from);
+        $this->assertSame('web', $user->fresh()->user_from);
         $this->assertNotSame(1111, (int) $user->fresh()->otp);
     }
 }

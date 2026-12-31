@@ -91,16 +91,25 @@ class User extends Authenticatable
     }
 
     /**
-     * Portal login stores the web user type. Origin stays in user_from.
+     * Portal login stores the web user type and marks the account as web.
      */
     public function markAsPortalUserType(): void
     {
-        if ((int) ($this->userType ?? 0) === self::PORTAL_USER_TYPE) {
-            return;
+        $changed = false;
+
+        if ((int) ($this->userType ?? 0) !== self::PORTAL_USER_TYPE) {
+            $this->userType = self::PORTAL_USER_TYPE;
+            $changed = true;
         }
 
-        $this->userType = self::PORTAL_USER_TYPE;
-        $this->save();
+        if (strtolower(trim((string) ($this->user_from ?? ''))) !== 'web') {
+            $this->user_from = 'web';
+            $changed = true;
+        }
+
+        if ($changed) {
+            $this->save();
+        }
     }
 
     public function canUsePortal(): bool
