@@ -356,6 +356,11 @@ class User extends Authenticatable
     {
         return $this->belongsTo(Vendorcategory::class, 'bagCategory', 'id');
     }
+
+    public function category_rel()
+    {
+        return $this->belongsTo(Category::class, 'bagCategory', 'id');
+    }
     public function getHotDealStatusBySeller()
     {
         return $this->belongsTo(HotDealAccept::class, 'buyer_id', 'id');

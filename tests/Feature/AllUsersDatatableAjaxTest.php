@@ -13,6 +13,8 @@ class AllUsersDatatableAjaxTest extends TestCase
     {
         parent::setUp();
 
+        Schema::dropIfExists('web_business_details');
+        Schema::dropIfExists('category');
         Schema::dropIfExists('field_runners');
         Schema::dropIfExists('designations');
         Schema::dropIfExists('vendorcategory');
@@ -70,6 +72,15 @@ class AllUsersDatatableAjaxTest extends TestCase
             $t->string('name')->nullable();
             $t->integer('status')->nullable();
         });
+        Schema::create('category', function ($t) {
+            $t->increments('id');
+            $t->string('category')->nullable();
+        });
+        Schema::create('web_business_details', function ($t) {
+            $t->increments('id');
+            $t->unsignedInteger('user_id')->nullable();
+            $t->integer('selected_category')->nullable();
+        });
         Schema::create('field_runners', function ($t) {
             $t->increments('id');
             $t->unsignedInteger('user_id')->nullable();
@@ -83,6 +94,11 @@ class AllUsersDatatableAjaxTest extends TestCase
         DB::table('roles')->insert([
             ['id' => 2, 'role_name' => 'Admin', 'modules' => json_encode([])],
             ['id' => 4, 'role_name' => 'Seller', 'modules' => json_encode([])],
+            ['id' => 5, 'role_name' => 'Buyer', 'modules' => json_encode([])],
+        ]);
+        DB::table('category')->insert([
+            ['id' => 3, 'category' => 'Basmati'],
+            ['id' => 7, 'category' => 'Non Basmati'],
         ]);
         DB::table('chatStatus')->insert(['id' => 1, 'status' => 1]);
     }
@@ -215,19 +231,24 @@ class AllUsersDatatableAjaxTest extends TestCase
         $admin = $this->makeAdmin();
         $admin->update(['is_usd_active' => 1]);
 
-        $older = User::create(['name' => 'Older USD', 'email' => 'older@example.com', 'role' => 0, 'usd_role' => 4, 'is_usd_active' => 1, 'is_INR_active' => 0, 'companyname' => 'Gulf Rice', 'country' => 'UAE']);
+        $older = User::create(['name' => 'Older USD', 'email' => 'older@example.com', 'role' => 0, 'usd_role' => 4, 'bagCategory' => 3, 'is_usd_active' => 1, 'is_INR_active' => 0, 'companyname' => 'Gulf Rice', 'country' => 'UAE']);
         User::create(['name' => 'Domestic', 'email' => 'domestic@example.com', 'role' => 4, 'usd_role' => 4, 'is_usd_active' => 1, 'is_INR_active' => 1]);
         User::create(['name' => 'INR Only', 'email' => 'inr@example.com', 'role' => 4, 'is_usd_active' => 0, 'is_INR_active' => 1]);
-        $newer = User::create(['name' => 'Newer USD', 'email' => 'newer@example.com', 'role' => 4, 'is_usd_active' => 1, 'is_INR_active' => null, 'userType' => 2, 'user_from' => 'web']);
+        $newer = User::create(['name' => 'Newer USD', 'email' => 'newer@example.com', 'role' => 5, 'usd_role' => 5, 'is_usd_active' => 1, 'is_INR_active' => null, 'userType' => 2, 'user_from' => 'web']);
+        DB::table('web_business_details')->insert([
+            'user_id' => $newer->id,
+            'selected_category' => 7,
+        ]);
 
         $this->actingAs($admin)
             ->get('/administrator/get/usd/users')
             ->assertOk()
             ->assertSee('usd-users-table', false)
+            ->assertSee('usd-users-search', false)
             ->assertSee(route('get.usd.users'), false);
 
         $columns = [];
-        foreach (['id', 'name', 'email', 'mobile', 'companyname', 'country', 'usd_role', 'user_from', 'expired_on', 'created_at'] as $column) {
+        foreach (['id', 'name', 'email', 'mobile', 'companyname', 'country', 'category', 'usd_role', 'user_from', 'expired_on', 'created_at'] as $column) {
             $columns[] = ['data' => $column, 'name' => $column, 'searchable' => 'true', 'orderable' => 'true'];
         }
         $params = [
@@ -246,8 +267,8 @@ class AllUsersDatatableAjaxTest extends TestCase
             ->get('/administrator/get/usd/users?'.http_build_query($params));
         $ajax->assertOk()->assertJsonMissingPath('error');
         $this->assertSame([$newer->id, $older->id], array_map('intval', array_column($ajax->json('data'), 'id')));
-        $ajax->assertJsonFragment(['name' => 'Older USD', 'usd_role' => 'Seller', 'companyname' => 'Gulf Rice']);
-        $ajax->assertJsonFragment(['name' => 'Newer USD', 'usd_role' => 'Seller', 'user_from' => 'Web']);
+        $ajax->assertJsonFragment(['name' => 'Older USD', 'usd_role' => 'Seller (4)', 'category' => 'Basmati (3)', 'companyname' => 'Gulf Rice']);
+        $ajax->assertJsonFragment(['name' => 'Newer USD', 'usd_role' => 'Buyer (5)', 'category' => 'Non Basmati (7)', 'user_from' => 'Web']);
 
         $this->app->forgetInstance('datatables.request');
         $this->app->forgetInstance('datatables');
@@ -256,6 +277,29 @@ class AllUsersDatatableAjaxTest extends TestCase
             ->get('/administrator/get/usd/users?'.http_build_query($params));
         $search->assertOk()->assertJsonMissingPath('error');
         $this->assertSame([$older->id], array_map('intval', array_column($search->json('data'), 'id')));
+
+        $this->app->forgetInstance('datatables.request');
+        $this->app->forgetInstance('datatables');
+        $params['search']['value'] = '';
+        $categorySearch = $this->actingAs($admin)->withHeaders($headers)
+            ->get('/administrator/get/usd/users?q='.urlencode('Non Basmati').'&'.http_build_query($params));
+        $categorySearch->assertOk()->assertJsonMissingPath('error');
+        $this->assertSame([$newer->id], array_map('intval', array_column($categorySearch->json('data'), 'id')));
+
+        $this->app->forgetInstance('datatables.request');
+        $this->app->forgetInstance('datatables');
+        $roleSearch = $this->actingAs($admin)->withHeaders($headers)
+            ->get('/administrator/get/usd/users?q='.urlencode('Seller (4)').'&'.http_build_query($params));
+        $roleSearch->assertOk()->assertJsonMissingPath('error');
+        $this->assertSame([$older->id], array_map('intval', array_column($roleSearch->json('data'), 'id')));
+
+        $this->flushHeaders();
+        $this->app->forgetInstance('datatables.request');
+        $this->app->forgetInstance('datatables');
+        $this->actingAs($admin)
+            ->get('/administrator/get/usd/users?q='.urlencode('Seller'))
+            ->assertOk()
+            ->assertSee('value="Seller"', false);
 
         $this->app->forgetInstance('datatables.request');
         $this->app->forgetInstance('datatables');
