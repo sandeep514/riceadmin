@@ -125,4 +125,33 @@ class WebPlanAdminListTest extends TestCase
         $response->assertSee('web-plans-table', false);
         $response->assertSee('searching: true', false);
     }
+
+    public function test_missing_role_row_falls_back_to_plan_title_name(): void
+    {
+        DB::table('category')->insert([
+            'id' => 46,
+            'category' => 'Data Analytics Companies',
+        ]);
+        DB::table('web_plan')->insert([
+            'id' => 3,
+            'title' => 'Market_analyst_data_analytics_companies',
+            'role_id' => 15,
+            'category_id' => 46,
+            'status' => 1,
+        ]);
+
+        $admin = User::create([
+            'name' => 'Admin',
+            'email' => 'admin@example.com',
+            'password' => bcrypt('secret'),
+            'role' => 2,
+        ]);
+
+        $response = $this->actingAs($admin)->get('/administrator/web/plans');
+
+        $response->assertOk();
+        $response->assertSee('Market Analyst (15)');
+        $response->assertSee('Data Analytics Companies (46)');
+        $response->assertDontSee('-- (15)');
+    }
 }

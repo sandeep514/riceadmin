@@ -8,6 +8,7 @@ use App\WebPlanKeysModel;
 use App\WebPlanKeysMapModel;
 use App\Events\AdminEvent;
 use App\Role;
+use App\Category;
 use App\CategoryRoleMap;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Validator;
@@ -125,8 +126,10 @@ class WebPlanController extends Controller
     }
 
     public function indexPlan(){
-        $webPlanKeys = WebPlanModel::with(['roleRel:id,role_name', 'categoryRel:id,category'])->get();
-        return View('webplans.index' , compact('webPlanKeys'));
+        $webPlanKeys = WebPlanModel::query()->get();
+        $roleNames = Role::query()->pluck('role_name', 'id');
+        $categoryNames = Category::query()->pluck('category', 'id');
+        return View('webplans.index' , compact('webPlanKeys', 'roleNames', 'categoryNames'));
     }
 
     public function updateStatus($id)
