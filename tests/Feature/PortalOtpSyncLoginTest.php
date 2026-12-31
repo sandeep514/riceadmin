@@ -139,6 +139,9 @@ class PortalOtpSyncLoginTest extends TestCase
 
         $response->assertOk()->assertJson(['status' => true]);
         $this->assertSame($appUser->id, (int) $response->json('data.id'));
+        $this->assertSame(2, (int) $response->json('data.userType'));
+        $this->assertSame(2, (int) $appUser->fresh()->userType);
+        $this->assertSame('app', $appUser->fresh()->user_from);
         $this->assertSame(2222, (int) $webUser->fresh()->otp);
     }
 
@@ -195,5 +198,26 @@ class PortalOtpSyncLoginTest extends TestCase
             'platform' => 'mobile',
         ]);
         $this->assertSame($appUser->id, (int) $mobileLogin->json('data.id'));
+    }
+
+    public function test_resend_otp_sets_web_user_type(): void
+    {
+        $user = User::create([
+            'email' => 'resend@example.com',
+            'mobile' => 'resend@example.com',
+            'otp' => 1111,
+            'userType' => 1,
+            'user_from' => 'app',
+            'role' => 5,
+        ]);
+
+        $this->postJson('/api/portal/resend/otp', [
+            'user_id' => $user->id,
+            'platform' => 'web',
+        ])->assertOk()->assertJson(['status' => true]);
+
+        $this->assertSame(2, (int) $user->fresh()->userType);
+        $this->assertSame('app', $user->fresh()->user_from);
+        $this->assertNotSame(1111, (int) $user->fresh()->otp);
     }
 }

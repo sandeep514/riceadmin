@@ -936,9 +936,10 @@ class PortalApiController extends Controller
             $otp = round(1000, 9999);
             $user_id = $request->user_id;
 
-            $user = User::where(['id' => $user_id]);
-            if ($user->first()) {
-                $smsUser = $user->first();
+            $smsUser = User::query()->where('id', $user_id)->portalAccount()->first();
+            if ($smsUser) {
+                $smsUser->markAsPortalUserType();
+                $smsUser = $smsUser->fresh();
                 $mobile = (string) $smsUser->mobile;
                 $otpDestination = $this->portalOtpEmailDestination($smsUser);
                 $smsUser->update(['otp' => $otp]);
@@ -954,7 +955,7 @@ class PortalApiController extends Controller
                             : 'OTP generated. SMS is available for Indian numbers only.'),
                 ], 200);
             } else {
-                return response()->json(['status' => false, 'message' => $mobile . ' not available in records'], 401);
+                return response()->json(['status' => false, 'message' => 'User not available in records'], 401);
             }
         } else {
             return response()->json(['status' => false, 'message' => 'Required fields are missing'], 401);
