@@ -45,6 +45,8 @@ class PortalUsdRegisteredOtpTest extends TestCase
             $t->string('user_from')->nullable();
             $t->string('api_token')->nullable();
             $t->string('mobile_api_token')->nullable();
+            $t->integer('session_version')->nullable();
+            $t->string('user_token')->nullable();
             $t->integer('role')->nullable();
             $t->integer('usd_role')->nullable()->default(0);
             $t->integer('bagCategory')->nullable()->default(0);
@@ -190,7 +192,7 @@ class PortalUsdRegisteredOtpTest extends TestCase
             ->first();
         $this->assertSame($appUser->id, (int) $portalUser->id);
         $this->assertNotNull($portalUser);
-        $this->assertSame(1, (int) $portalUser->userType);
+        $this->assertSame(2, (int) $portalUser->userType);
         $this->assertSame('app', $portalUser->user_from);
 
         $verify = $this->postJson('/api/portal/verify/otp', [
@@ -248,6 +250,7 @@ class PortalUsdRegisteredOtpTest extends TestCase
         ])->assertOk();
         $this->assertSame(1, User::query()->where('email', 'usd-buyer@example.com')->count());
         $this->assertSame($appUser->id, (int) User::query()->where('email', 'usd-buyer@example.com')->value('id'));
+        $this->assertSame(2, (int) User::query()->where('email', 'usd-buyer@example.com')->value('userType'));
         $this->assertSame(
             Carbon::now()->addYears(2)->format('Y-m-d'),
             (string) $login->json('planDetails.period_end')
@@ -325,7 +328,7 @@ class PortalUsdRegisteredOtpTest extends TestCase
         $ionic->refresh();
         $this->assertSame(0, (int) $ionic->role);
         $this->assertSame(5, (int) $ionic->usd_role);
-        $this->assertSame(1, (int) $ionic->userType);
+        $this->assertSame(2, (int) $ionic->userType);
         $this->assertSame($expiry, (string) $ionic->expired_on);
     }
 
@@ -410,7 +413,7 @@ class PortalUsdRegisteredOtpTest extends TestCase
         $loginStart->assertJsonPath('data.id', $appUser->id);
 
         $this->assertSame(1, User::query()->where('email', 'sandeep@gmail.com')->count());
-        $this->assertSame(1, (int) $appUser->fresh()->userType);
+        $this->assertSame(2, (int) $appUser->fresh()->userType);
         $this->assertSame('app', $appUser->fresh()->user_from);
 
         $login = $this->postJson('/api/portal/verify/otp/login', [
@@ -420,6 +423,37 @@ class PortalUsdRegisteredOtpTest extends TestCase
         ]);
         $login->assertOk()->assertJson(['status' => true]);
         $this->assertSame($appUser->id, (int) $login->json('data.id'));
+        $this->assertSame(2, (int) $login->json('data.userType'));
+    }
+
+    public function test_app_login_accepts_account_after_portal_sets_web_user_type(): void
+    {
+        $user = User::create([
+            'name' => 'Shared Buyer',
+            'email' => 'shared-login@example.com',
+            'mobile' => 'shared-login@example.com',
+            'password' => bcrypt('secret123'),
+            'userType' => 1,
+            'user_from' => 'app',
+            'status' => 1,
+            'role' => 5,
+            'is_usd_active' => 1,
+            'is_INR_active' => 0,
+        ]);
+
+        $this->postJson('/api/portal/save/user', [
+            'email' => 'shared-login@example.com',
+            'platform' => 'web',
+        ])->assertOk();
+        $this->assertSame(2, (int) $user->fresh()->userType);
+
+        $appLogin = $this->postJson('/api/login', [
+            'email' => 'shared-login@example.com',
+            'password' => 'secret123',
+        ]);
+        $appLogin->assertOk()->assertJson(['status' => 'success']);
+        $this->assertSame($user->id, (int) $appLogin->json('user.id'));
+        $this->assertSame(1, User::query()->where('email', 'shared-login@example.com')->count());
     }
 
     public function test_portal_usd_registration_fields_are_saved_and_returned_after_otp(): void

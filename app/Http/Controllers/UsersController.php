@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\DataTables\UsersDataTable;
 use App\DataTables\AllUsersDatatable;
+use App\DataTables\UsdUsersDatatable;
 use App\DataTables\VendorsDatatable;
 use App\DataTables\WebUsersDatatable;
 use App\Services\WebUserAdminNotificationService;
@@ -151,6 +152,11 @@ class UsersController extends Controller
     {
         return $dataTable->render('users.allUsers');
     }
+    public function getUsdUsers(UsdUsersDatatable $dataTable)
+    {
+        return $dataTable->render('users.usdUsers');
+    }
+
     public function getTotalUsersWithDateFilter( AllUsersDatatable $dataTable,Request $request )
     {
         return $dataTable->render('users.allUsers' );

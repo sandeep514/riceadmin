@@ -71,6 +71,38 @@ class User extends Authenticatable
     /** Admin accounts share the users table and must never open a portal session. */
     public const ADMIN_ROLE = 2;
 
+    /** Legacy Ionic app customer. */
+    public const APP_USER_TYPE = 1;
+
+    /** Web portal customer. */
+    public const PORTAL_USER_TYPE = 2;
+
+    /**
+     * App and portal customers share one row. Admin role is excluded by the caller when needed.
+     */
+    public function scopeCustomerAccount($query)
+    {
+        return $query->whereIn($this->getTable().'.userType', [self::APP_USER_TYPE, self::PORTAL_USER_TYPE]);
+    }
+
+    public function usesAppSession(): bool
+    {
+        return in_array((int) ($this->userType ?? 0), [self::APP_USER_TYPE, self::PORTAL_USER_TYPE], true);
+    }
+
+    /**
+     * Portal login stores the web user type. Origin stays in user_from.
+     */
+    public function markAsPortalUserType(): void
+    {
+        if ((int) ($this->userType ?? 0) === self::PORTAL_USER_TYPE) {
+            return;
+        }
+
+        $this->userType = self::PORTAL_USER_TYPE;
+        $this->save();
+    }
+
     public function canUsePortal(): bool
     {
         return (int) ($this->role ?? 0) !== self::ADMIN_ROLE;

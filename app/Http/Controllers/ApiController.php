@@ -287,9 +287,9 @@ class ApiController extends Controller
 
     public function login(Request $request)
     {
-        $userModel = User::where(['email' => $request->email , 'userType' => 1])->with(['role_rel', 'role_rel_usd'])->first();
+        $userModel = User::customerAccount()->where('email', $request->email)->with(['role_rel', 'role_rel_usd'])->first();
         if ($userModel == null) {
-            $userModel = User::where(['mobile' => $request->email , 'userType' => 1])->with(['role_rel', 'role_rel_usd'])->first();
+            $userModel = User::customerAccount()->where('mobile', $request->email)->with(['role_rel', 'role_rel_usd'])->first();
         }
 
         if ($userModel == null) {
@@ -312,18 +312,21 @@ class ApiController extends Controller
             if ($userModel->is_usd_active == 0) {
                 if ($userModel->is_INR_active == 0) {
 
-                    $checkuser = User::where(['email' => $request->email , 'userType' => 1])->first();
+                    $checkuser = User::customerAccount()->where('email', $request->email)->first();
                     if ($checkuser == null) {
-                        User::where(['mobile' => $request->email , 'userType' => 1])->update(['is_INR_active' => 1]);
+                        User::customerAccount()->where('mobile', $request->email)->update(['is_INR_active' => 1]);
                     } else {
-                        User::where(['email' => $request->email , 'userType' => 1])->update(['is_INR_active' => 1]);
+                        User::customerAccount()->where('email', $request->email)->update(['is_INR_active' => 1]);
                     }
                 }
             }
             
-            $userModel = User::where(['email' => $request->email , 'userType' => 1])->with(['role_rel', 'role_rel_usd'])->first();
+            $userModel = User::customerAccount()->where('email', $request->email)->with(['role_rel', 'role_rel_usd'])->first();
             if ($userModel == null) {
-                $userModel = User::where(['mobile' => $request->email , 'userType' => 1])->with(['role_rel', 'role_rel_usd'])->first();
+                $userModel = User::customerAccount()->where('mobile', $request->email)->with(['role_rel', 'role_rel_usd'])->first();
+            }
+            if ($userModel == null) {
+                return response()->json(['status' => 'error', 'message' => 'Wrong user detail']);
             }
             if ($userModel->status == 0) {
                 $Newotp = $userModel->otp;
@@ -518,13 +521,13 @@ class ApiController extends Controller
     public function sendOTP($number, $isOTP = false)
     {
         $otp = rand(1111, 9999);
-        $user = User::where('mobile', $number)->where('userType', 1)->where('status', 1)->first();
+        $user = User::customerAccount()->where('mobile', $number)->where('status', 1)->first();
         if ($user == null) {
             $user = User::where('mobile', $number)->where('status', 1)->first();
         }
         if ($user != null) {
             // Expire any previous app session immediately when OTP is requested.
-            $sessionToken = ((int) ($user->userType ?? 0) === 1)
+            $sessionToken = $user->usesAppSession()
                 ? $this->rotateAppSessionForUser($user)
                 : null;
 
@@ -581,7 +584,7 @@ class ApiController extends Controller
     public function resendOTP($number)
     {
         $otp = rand(1111, 9999);
-        $user = User::where('mobile', $number)->where('userType', 1)->first();
+        $user = User::customerAccount()->where('mobile', $number)->first();
         if ($user == null) {
             $user = User::where('mobile', $number)->first();
         }
@@ -589,7 +592,7 @@ class ApiController extends Controller
             return response()->json(['error' => 'No record available for ' . $number, 'data' => null], 500);
         }
 
-        $sessionToken = ((int) ($user->userType ?? 0) === 1)
+        $sessionToken = $user->usesAppSession()
             ? $this->rotateAppSessionForUser($user)
             : null;
 
@@ -3333,12 +3336,12 @@ class ApiController extends Controller
             'guest' => 8
         ];
 
-        $hasEmail = User::where(['email' => $request->email, 'status' => 1,'userType' => 1])->get();
+        $hasEmail = User::customerAccount()->where('email', $request->email)->where('status', 1)->get();
         if ($hasEmail->count() > 0) {
             return $this->appSaveUserErrorResponse('Email already exist.');
         }
 
-        $hasMobile = User::where(['mobile' => $request->mobile, 'status' => 1 , 'userType' => 1])->get();
+        $hasMobile = User::customerAccount()->where('mobile', $request->mobile)->where('status', 1)->get();
         if ($hasMobile->count() > 0) {
             return $this->appSaveUserErrorResponse('Mobile Number already exist.');
         }
@@ -3498,7 +3501,7 @@ class ApiController extends Controller
 
     private function findAppUserByOtpIdentifier(string $identifier): ?User
     {
-        $query = User::query()->where('userType', 1);
+        $query = User::query()->customerAccount();
         if (filter_var($identifier, FILTER_VALIDATE_EMAIL) !== false) {
             $email = strtolower($identifier);
             $query->where(function ($q) use ($identifier, $email) {
@@ -3760,7 +3763,7 @@ class ApiController extends Controller
 
     /**
      * Mobile app: check whether an email is already registered.
-     * Registration (no user_id): matches saveUser — active users only (status=1, userType=1).
+     * Registration (no user_id): matches saveUser — active app or portal customers only.
      * Profile update (with user_id): matches updateUser — any other user with same email.
      */
     public function checkEmailExists(Request $request)
@@ -3811,18 +3814,18 @@ class ApiController extends Controller
             'Broker' => 7,
             'Guest' => 8,
         ];
-        $hasEmail = User::where(['email' => $request->email ,'userType' => 1])->where('id', '!=', $request->userId)->get();
+        $hasEmail = User::customerAccount()->where('email', $request->email)->where('id', '!=', $request->userId)->get();
         if ($hasEmail->count() > 0) {
             return response()->json(['error' => 'Email already exist.', 'data' => []], 500);
         }
 
-        $hasMobile = User::where(['mobile' => $request->mobile , 'userType' => 1])->where('id', '!=', $request->userId)->get();
+        $hasMobile = User::customerAccount()->where('mobile', $request->mobile)->where('id', '!=', $request->userId)->get();
         if ($hasMobile->count() > 0) {
             return response()->json(['error' => 'Mobile Number already exist.', 'data' => []], 500);
         }
 
         $otp = rand(1111, 9999);
-        $user = User::where('id', $request->userId)->where('userType' , 1)->update([
+        $user = User::customerAccount()->where('id', $request->userId)->update([
             'name' => $request->username,
             'email' => $request->email,
             'mobile' => $request->mobile,
@@ -3830,7 +3833,7 @@ class ApiController extends Controller
             // 'role' => $data[$request->userState],
         ]);
 
-        $user = User::where('userType' , 1)->where('id', $request->userId)->first();
+        $user = User::customerAccount()->where('id', $request->userId)->first();
         if ($user) {
             return response()->json(['error' => null, 'data' => $user], 200);
         } else {
@@ -3870,7 +3873,7 @@ class ApiController extends Controller
 
     public function verifyOTP($number, $otp)
     {
-        $user = User::where(['mobile' => $number, 'otp' => $otp, 'userType' => 1])->first();
+        $user = User::customerAccount()->where('mobile', $number)->where('otp', $otp)->first();
         if ($user) {
             $user = User::where('id', $user->id)->with(['role_rel', 'role_rel_usd'])->first();
             $token = trim((string) ($user->mobile_api_token ?? $user->api_token ?? ''));
@@ -3892,7 +3895,7 @@ class ApiController extends Controller
 
     public function changePassword(Request $request)
     {
-        $user = User::where(['mobile' => $request->number,'userType' => 1])->update(['password' => Hash::make($request->password)]);
+        $user = User::customerAccount()->where('mobile', $request->number)->update(['password' => Hash::make($request->password)]);
         if ($user != '') {
             return response()->json(['error' => null, 'data' => null]);
         } else {
@@ -4504,14 +4507,11 @@ class ApiController extends Controller
         $orderModel->status = 1;
 
         if ($orderModel->save()) {
-            $userDetails = User::where(['id' => $request->user_id,'userType' => 1])->get();
+            $userDetails = User::customerAccount()->where('id', $request->user_id)->get();
             if ($userDetails->count() > 0) {
                 $userUsdRole = $userDetails[0]['usd_role'];
                 if ($userUsdRole != 0) {
-                    User::where([
-                        'id' => $request->user_id,
-                        'userType' => 1
-                    ])->update([
+                    User::customerAccount()->where('id', $request->user_id)->update([
                         'expired_on' => $endDate, 
                         'is_usd_active' => 1, 
                         'transaction_id' => $request->transaction_id, 
@@ -4519,11 +4519,11 @@ class ApiController extends Controller
                     ]);
                     
                 } else {
-                    User::where(['id' => $request->user_id,'userType' => 1])->update(['expired_on' => $endDate, 'import_port' => 'Jebel Ali', 'usd_role' => 6, 'is_usd_active' => 1, 'transaction_id' => $request->transaction_id, 'planId' => $request->plan_id]);
+                    User::customerAccount()->where('id', $request->user_id)->update(['expired_on' => $endDate, 'import_port' => 'Jebel Ali', 'usd_role' => 6, 'is_usd_active' => 1, 'transaction_id' => $request->transaction_id, 'planId' => $request->plan_id]);
                 }
             }
 
-            $userDetailsAfterPlanUpdate = User::where(['id' => $request->user_id,'userType' => 1])->get();
+            $userDetailsAfterPlanUpdate = User::customerAccount()->where('id', $request->user_id)->get();
 
             return response()->json(['status' => 'success', 'last_inserted_id' => $orderModel->id, 'userDetails' => $userDetailsAfterPlanUpdate], 200);
         }
@@ -4651,7 +4651,7 @@ class ApiController extends Controller
     // Save Message
     public function saveMessage(Request $request)
     {
-        $userTo = User::where('id', $request->to)->where('userType' , 1)->first();
+        $userTo = User::customerAccount()->where('id', $request->to)->first();
         $required = ['from', 'to', 'message'];
         $response = self::apiValidation($request->all(), $required);
         if ($response == null) {
@@ -4799,7 +4799,7 @@ class ApiController extends Controller
         $isExpiry = false;
         $sessionExpired = false;
         $sessionVersion = 0;
-        $user = User::where('id', $userId)->where('userType' , 1)->first();
+        $user = User::customerAccount()->where('id', $userId)->first();
         $today = Carbon::now();
         $todayDate = $today->format('Y-m-d');
         if ($user != null) {
@@ -5349,7 +5349,7 @@ class ApiController extends Controller
         // }
 
         $defalutPort = "Jebel Ali";
-        $userData = User::where('id', $userId)->where('userType' , 1)->first();
+        $userData = User::customerAccount()->where('id', $userId)->first();
 
         if ($userData->import_port != null && $userData->import_port != '') {
             $defalutPort = $userData->import_port;
@@ -5452,7 +5452,7 @@ class ApiController extends Controller
         }
 
         $defalutPort = "Jebel Ali";
-        $userData = User::where('id', $userId)->where('userType' , 1)->first();
+        $userData = User::customerAccount()->where('id', $userId)->first();
 
         if ($userData && $userData->import_port != null && $userData->import_port != '') {
             $defalutPort = $userData->import_port;
@@ -5558,7 +5558,7 @@ class ApiController extends Controller
         }
 
         $defalutPort = 'Jebel Ali';
-        $userData = User::where('id', $userId)->where('userType', 1)->first();
+        $userData = User::customerAccount()->where('id', $userId)->first();
         if ($userData && $userData->import_port != null && $userData->import_port != '') {
             $defalutPort = $userData->import_port;
         }
@@ -6002,7 +6002,7 @@ class ApiController extends Controller
         $queryDataId = $request->queryDataId;
         $user_id = $request->user_id;
 
-        $userDetails = User::where('id', $user_id)->where('userType' , 1)->first();
+        $userDetails = User::customerAccount()->where('id', $user_id)->first();
 
         $bid =  Bid::create([
             'query_id' => $queryDataId,
@@ -6442,7 +6442,7 @@ class ApiController extends Controller
     {
         Bid::create(['query_id' => $request->buyQueryId, 'validTill' => Carbon::now()->addDays($request->validTill), 'seller_id' => $request->userid, 'bid_amount' => $request->amount, 'status' => 1]);
 
-        $user = User::where('id', $request->userid)->where('userType' , 1)->first();
+        $user = User::customerAccount()->where('id', $request->userid)->first();
         $queryData = BuyQuery::where('id', $request->buyQueryId)->first();
 
         $data = ['id' => ($queryData->id + 1), 'username' =>  $user->name, 'email' => $user->email, 'mobile' => $user->mobile, 'query' => $queryData->qualityName, 'bidAmount' => $request->amount, 'validTill' => Carbon::now()->addDays($request->validTill)];
@@ -6495,7 +6495,7 @@ class ApiController extends Controller
 
         $bidData = Bid::where(['id'  =>  $request->bid_id])->first();
         $sellerId = $bidData->seller_id;
-        $userData = User::where('id', $sellerId)->where('userType' , 1)->first();
+        $userData = User::customerAccount()->where('id', $sellerId)->first();
 
         $data = ['QualityName' => $QualityName, 'sno' => $request->bid_id, 'userData' => $userData];
 
@@ -6579,7 +6579,7 @@ class ApiController extends Controller
     public function startTrialPerid($userId)
     {
         $expiredDate = Carbon::now()->addDays(30)->format('Y-m-d');
-        $userHas = User::where('id', $userId)->where('userType' , 1)->first();
+        $userHas = User::customerAccount()->where('id', $userId)->first();
         $userHasUSDRole = $userHas['usd_role'];
         $setUserRole = 6;
 

@@ -769,6 +769,9 @@ class PortalApiController extends Controller
             return $blocked;
         }
 
+        $user->markAsPortalUserType();
+        $user = $user->fresh();
+
         $this->ensureAppPlanOnPortal($user);
         $this->ensureUsdEmailTwoYearTrial($user);
         $user = $this->copyRegisteredUsdProfileOntoPortalUser($user);
@@ -4185,6 +4188,9 @@ class PortalApiController extends Controller
             }
             $user->update($update);
         }
+
+        $user = $user->fresh();
+        $user->markAsPortalUserType();
 
         return $user->fresh();
     }

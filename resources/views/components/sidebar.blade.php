@@ -64,7 +64,7 @@
 
             @if(auth()->check() && auth()->user()->role == 2 && auth()->user()->id == 1)
 
-                <li class="treeview {{ ((in_array($currentRoute,['users','create.user','edit.user','designations']) && in_array(request()->role, [2,3,4,5])) || in_array($currentRoute,['analyser-accounts.index','analyser-accounts.create','analyser-accounts.edit']))?'active':'' }}">
+                <li class="treeview {{ ((in_array($currentRoute,['users','create.user','edit.user','designations']) && in_array(request()->role, [2,3,4,5])) || in_array($currentRoute,['analyser-accounts.index','analyser-accounts.create','analyser-accounts.edit','get.usd.users']))?'active':'' }}">
                     <a href="javascript:void(0)">
                         <i class="fa fa-users"></i> <span>User Management</span>
                         <span class="pull-right-container">
@@ -105,6 +105,10 @@
                         </li>
                         <li class="{{ $currentRoute === 'get.new.vendors' ? 'active' : '' }}">
                             <a href="{{ route('get.new.vendors') }}"><i class="fa fa-circle-o"></i> New Vendors</a>
+                        </li>
+
+                        <li class="{{ $currentRoute === 'get.usd.users' ? 'active' : '' }}">
+                            <a href="{{ route('get.usd.users') }}"><i class="fa fa-circle-o"></i> USD Users</a>
                         </li>
 
                         <li class="{{ in_array($currentRoute, ['get.total.users', 'get.total.users.with.date.filter'], true) ? 'active' : '' }}">

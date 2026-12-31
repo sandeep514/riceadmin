@@ -76,6 +76,7 @@ Route::group(['prefix'=>'administrator'], function(){
 
 
 
+                Route::get('get/usd/users',['as'=>'get.usd.users','uses'=>'UsersController@getUsdUsers','action'=>'getUsers']);
                 Route::get('get/all/users',['as'=>'get.total.users','uses'=>'UsersController@getTotalUsers','action'=>'getUsers']);
                 Route::get('get/total/users/filter',['as'=>'get.total.users.with.date.filter','uses'=>'UsersController@getTotalUsersWithDateFilter','action'=>'getUsersWithFilter']);
             //});

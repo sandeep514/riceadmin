@@ -32,6 +32,12 @@ class AllUsersDatatableAjaxTest extends TestCase
             $t->string('mobile')->nullable();
             $t->integer('userType')->default(1);
             $t->string('user_from')->nullable()->default('app');
+            $t->string('companyname')->nullable();
+            $t->string('country')->nullable();
+            $t->integer('usd_role')->nullable()->default(0);
+            $t->tinyInteger('is_usd_active')->default(0);
+            $t->tinyInteger('is_INR_active')->nullable()->default(0);
+            $t->date('expired_on')->nullable();
             $t->rememberToken()->nullable();
             $t->timestamps();
         });
@@ -200,6 +206,62 @@ class AllUsersDatatableAjaxTest extends TestCase
             'attachment',
             (string) $export->headers->get('content-disposition')
         );
+    }
+
+    public function test_usd_users_page_lists_usd_users_by_id_desc(): void
+    {
+        config(['app.debug' => false]);
+
+        $admin = $this->makeAdmin();
+        $admin->update(['is_usd_active' => 1]);
+
+        $older = User::create(['name' => 'Older USD', 'email' => 'older@example.com', 'role' => 0, 'usd_role' => 4, 'is_usd_active' => 1, 'is_INR_active' => 0, 'companyname' => 'Gulf Rice', 'country' => 'UAE']);
+        User::create(['name' => 'Domestic', 'email' => 'domestic@example.com', 'role' => 4, 'usd_role' => 4, 'is_usd_active' => 1, 'is_INR_active' => 1]);
+        User::create(['name' => 'INR Only', 'email' => 'inr@example.com', 'role' => 4, 'is_usd_active' => 0, 'is_INR_active' => 1]);
+        $newer = User::create(['name' => 'Newer USD', 'email' => 'newer@example.com', 'role' => 4, 'is_usd_active' => 1, 'is_INR_active' => null, 'userType' => 2, 'user_from' => 'web']);
+
+        $this->actingAs($admin)
+            ->get('/administrator/get/usd/users')
+            ->assertOk()
+            ->assertSee('usd-users-table', false)
+            ->assertSee(route('get.usd.users'), false);
+
+        $columns = [];
+        foreach (['id', 'name', 'email', 'mobile', 'companyname', 'country', 'usd_role', 'user_from', 'expired_on', 'created_at'] as $column) {
+            $columns[] = ['data' => $column, 'name' => $column, 'searchable' => 'true', 'orderable' => 'true'];
+        }
+        $params = [
+            'draw' => 1,
+            'columns' => $columns,
+            'order' => [['column' => 0, 'dir' => 'desc']],
+            'start' => 0,
+            'length' => 25,
+            'search' => ['value' => ''],
+        ];
+        $headers = ['X-Requested-With' => 'XMLHttpRequest', 'Accept' => 'application/json'];
+
+        $this->app->forgetInstance('datatables.request');
+        $this->app->forgetInstance('datatables');
+        $ajax = $this->actingAs($admin)->withHeaders($headers)
+            ->get('/administrator/get/usd/users?'.http_build_query($params));
+        $ajax->assertOk()->assertJsonMissingPath('error');
+        $this->assertSame([$newer->id, $older->id], array_map('intval', array_column($ajax->json('data'), 'id')));
+        $ajax->assertJsonFragment(['name' => 'Older USD', 'usd_role' => 'Seller', 'companyname' => 'Gulf Rice']);
+        $ajax->assertJsonFragment(['name' => 'Newer USD', 'usd_role' => 'Seller', 'user_from' => 'Web']);
+
+        $this->app->forgetInstance('datatables.request');
+        $this->app->forgetInstance('datatables');
+        $params['search']['value'] = 'Gulf';
+        $search = $this->actingAs($admin)->withHeaders($headers)
+            ->get('/administrator/get/usd/users?'.http_build_query($params));
+        $search->assertOk()->assertJsonMissingPath('error');
+        $this->assertSame([$older->id], array_map('intval', array_column($search->json('data'), 'id')));
+
+        $this->app->forgetInstance('datatables.request');
+        $this->app->forgetInstance('datatables');
+        $export = $this->flushHeaders()->actingAs($admin)->get('/administrator/get/usd/users?action=csv');
+        $export->assertOk();
+        $this->assertStringContainsString('USD_Users_', (string) $export->headers->get('content-disposition'));
     }
 
     private function makeAdmin(): User
