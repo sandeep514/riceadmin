@@ -113,23 +113,31 @@ class PortalOtpSyncLoginTest extends TestCase
         });
     }
 
-    public function test_login_otp_is_written_only_to_the_chosen_account(): void
+    public function test_login_otp_is_written_to_app_and_web_portal_rows(): void
     {
         $appUser = User::create([
-            'name' => 'App User',
+            'name' => 'App Portal User',
             'email' => 'shared@example.com',
             'mobile' => 'shared@example.com',
             'otp' => 1111,
-            'userType' => 1,
+            'userType' => 2,
             'user_from' => 'app',
         ]);
         $webUser = User::create([
-            'name' => 'Web User',
+            'name' => 'Web Portal User',
             'email' => 'shared@example.com',
             'mobile' => 'shared@example.com',
             'otp' => 2222,
             'userType' => 2,
             'user_from' => 'web',
+        ]);
+        $legacyAppUser = User::create([
+            'name' => 'Legacy App User',
+            'email' => 'legacy@example.com',
+            'mobile' => 'shared@example.com',
+            'otp' => 3333,
+            'userType' => 1,
+            'user_from' => 'app',
         ]);
 
         $response = $this->postJson('/api/portal/login/user', [
@@ -138,15 +146,17 @@ class PortalOtpSyncLoginTest extends TestCase
         ]);
 
         $response->assertOk()->assertJson(['status' => true]);
-        $this->assertSame($appUser->id, (int) $response->json('data.id'));
-        $this->assertSame(2, (int) $response->json('data.userType'));
-        $this->assertSame(2, (int) $appUser->fresh()->userType);
-        $this->assertSame('web', $appUser->fresh()->user_from);
-        $this->assertSame('web', $response->json('data.user_from'));
-        $this->assertSame(2222, (int) $webUser->fresh()->otp);
+
+        $appUser->refresh();
+        $webUser->refresh();
+        $legacyAppUser->refresh();
+
+        $this->assertNotSame(1111, (int) $appUser->otp);
+        $this->assertSame((int) $webUser->otp, (int) $appUser->otp);
+        $this->assertSame(3333, (int) $legacyAppUser->otp);
     }
 
-    public function test_web_and_mobile_use_the_same_account(): void
+    public function test_web_and_mobile_can_verify_the_shared_otp(): void
     {
         $appUser = User::create([
             'name' => 'App Portal User',
@@ -159,7 +169,7 @@ class PortalOtpSyncLoginTest extends TestCase
             'is_active_by_admin' => 1,
             'is_deactivated' => 0,
         ]);
-        User::create([
+        $webUser = User::create([
             'name' => 'Web Portal User',
             'email' => 'login@example.com',
             'mobile' => 'login@example.com',
@@ -176,7 +186,7 @@ class PortalOtpSyncLoginTest extends TestCase
             'platform' => 'web',
         ])->assertOk();
 
-        $otp = (string) $appUser->fresh()->otp;
+        $otp = (string) $webUser->fresh()->otp;
 
         $webLogin = $this->postJson('/api/portal/verify/otp/login', [
             'email' => 'login@example.com',
@@ -187,7 +197,7 @@ class PortalOtpSyncLoginTest extends TestCase
             'status' => true,
             'platform' => 'web',
         ]);
-        $this->assertSame($appUser->id, (int) $webLogin->json('data.id'));
+        $this->assertSame($webUser->id, (int) $webLogin->json('data.id'));
 
         $mobileLogin = $this->postJson('/api/portal/verify/otp/login', [
             'email' => 'login@example.com',
@@ -199,26 +209,5 @@ class PortalOtpSyncLoginTest extends TestCase
             'platform' => 'mobile',
         ]);
         $this->assertSame($appUser->id, (int) $mobileLogin->json('data.id'));
-    }
-
-    public function test_resend_otp_sets_web_user_type(): void
-    {
-        $user = User::create([
-            'email' => 'resend@example.com',
-            'mobile' => 'resend@example.com',
-            'otp' => 1111,
-            'userType' => 1,
-            'user_from' => 'app',
-            'role' => 5,
-        ]);
-
-        $this->postJson('/api/portal/resend/otp', [
-            'user_id' => $user->id,
-            'platform' => 'web',
-        ])->assertOk()->assertJson(['status' => true]);
-
-        $this->assertSame(2, (int) $user->fresh()->userType);
-        $this->assertSame('web', $user->fresh()->user_from);
-        $this->assertNotSame(1111, (int) $user->fresh()->otp);
     }
 }

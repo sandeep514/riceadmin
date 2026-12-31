@@ -30,8 +30,16 @@ class PortalApiTokenAuth
         }
 
         $platform = ClientPlatform::fromRequest($request);
-        $user = User::findByPortalApiToken($token, function ($query) {
-            $query->portalAccount();
+        $allowedFrom = config('portal.api_token_user_from', ['web']);
+        $allowNullFrom = (bool) config('portal.api_token_allow_null_user_from', true);
+
+        $user = User::findByPortalApiToken($token, function ($query) use ($allowedFrom, $allowNullFrom) {
+            $query->where(function ($q) use ($allowedFrom, $allowNullFrom) {
+                $q->whereIn('user_from', $allowedFrom);
+                if ($allowNullFrom) {
+                    $q->orWhereNull('user_from')->orWhere('user_from', '');
+                }
+            });
         }, $platform);
 
         if (!$user) {

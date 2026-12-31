@@ -65,7 +65,9 @@ class UsdUsersDatatable extends DataTable
                 'role', 'usd_role', 'user_from', 'userType', 'expired_on', 'created_at',
             ])
             ->with(['role_rel:id,role_name', 'role_rel_usd:id,role_name'])
-            ->portalAccount()
+            ->where(function ($q) {
+                $q->whereNull('role')->orWhere('role', '!=', 2);
+            })
             ->where('is_usd_active', 1)
             ->where(function ($q) {
                 $q->whereNull('is_INR_active')->orWhere('is_INR_active', '!=', 1);

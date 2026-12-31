@@ -24,7 +24,7 @@ class PortalSessionOrApiTokenAuth
 
         if (Auth::guard('web')->check()) {
             $user = Auth::guard('web')->user();
-            if (! $user->canUsePortal()) {
+            if ((int) ($user->userType ?? 0) !== 2) {
                 return response()->json(['status' => false, 'message' => 'Forbidden.'], 403);
             }
             $request->attributes->set('auth_platform', 'web');
@@ -41,8 +41,16 @@ class PortalSessionOrApiTokenAuth
             }
 
             if ($token) {
-                $user = User::findByPortalApiToken($token, function ($query) {
-                    $query->portalAccount();
+                $allowedFrom = config('portal.api_token_user_from', ['web']);
+                $allowNullFrom = (bool) config('portal.api_token_allow_null_user_from', true);
+
+                $user = User::findByPortalApiToken($token, function ($query) use ($allowedFrom, $allowNullFrom) {
+                    $query->where(function ($q) use ($allowedFrom, $allowNullFrom) {
+                        $q->whereIn('user_from', $allowedFrom);
+                        if ($allowNullFrom) {
+                            $q->orWhereNull('user_from')->orWhere('user_from', '');
+                        }
+                    });
                 }, $platform);
 
                 if ($user) {
