@@ -32,17 +32,31 @@
                                     <div class="row text-left" style="margin-top: 20px;">
                                         <a href="{{ route('list.web.plans.create') }}" class="btn btn-sm btn-info">Create</a>
                                         <div class="col-md-12 inputs">
-                                            <table class="table table-striped">
+                                            <table class="table table-striped table-bordered datatable" id="web-plans-table" width="100%">
                                                 <thead>
                                                 <tr>
                                                     <th>Key</th>
+                                                    <th>Role</th>
+                                                    <th>Category</th>
                                                     <th>Action</th>
                                                 </tr>
                                                 </thead>
                                                 <tbody>
                                                     @foreach($webPlanKeys as $key => $value)
+                                                        @php
+                                                            $roleName = optional($value->roleRel)->role_name;
+                                                            $categoryName = optional($value->categoryRel)->category;
+                                                            $roleLabel = $value->role_id
+                                                                ? (($roleName ?: '--').' ('.$value->role_id.')')
+                                                                : '--';
+                                                            $categoryLabel = $value->category_id
+                                                                ? (($categoryName ?: '--').' ('.$value->category_id.')')
+                                                                : '--';
+                                                        @endphp
                                                         <tr>
                                                             <td style="text-transform: capitalize;">{{ $value->title??'--' }}</td>
+                                                            <td>{{ $roleLabel }}</td>
+                                                            <td>{{ $categoryLabel }}</td>
                                                             <td>
                                                                 <a class="btn btn-sm btn-info" href="{{ route('web.plans.edit' , $value->id ) }}"> Edit </a>
                                                                 @if($value->status == 0)
@@ -68,6 +82,15 @@
     </div>
 @endsection
 
-@section('scripts')
-    <script src="{{ asset('js/live-price.js?ref='.rand(1111,9999)) }}"></script>
+@section('javascript')
+<script>
+    $(function () {
+        $('#web-plans-table').DataTable({
+            pageLength: 25,
+            order: [],
+            searching: true,
+            columnDefs: [{ orderable: false, searchable: false, targets: [3] }]
+        });
+    });
+</script>
 @endsection

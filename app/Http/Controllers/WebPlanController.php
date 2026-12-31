@@ -125,7 +125,7 @@ class WebPlanController extends Controller
     }
 
     public function indexPlan(){
-        $webPlanKeys = WebPlanModel::get();
+        $webPlanKeys = WebPlanModel::with(['roleRel:id,role_name', 'categoryRel:id,category'])->get();
         return View('webplans.index' , compact('webPlanKeys'));
     }
 
