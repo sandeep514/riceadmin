@@ -28,7 +28,7 @@
 </style>
 <div class="box-body">
     <div class="row">
-        <div class="form-group col-md-8 @error('name') has-error @enderror">
+        <div class="form-group col-md-12 @error('name') has-error @enderror">
             {!! Form::label('name','Name*') !!}
             {!! Form::select('name',\App\RiceName::qualityNamesForLivePrice(),request()->rice_name,['class'=>'form-control','id'=>'category','placeholder'=>'Select Name']) !!}
             
@@ -38,17 +38,6 @@
                 </span>
             @enderror
             
-        </div>
-        <div class="form-group col-md-4">
-            <label for="live_price_date">Price date*</label>
-            <input type="date"
-                id="live_price_date"
-                name="price_date"
-                class="form-control"
-                value="{{ $priceDate ?? date('Y-m-d') }}"
-                max="{{ $maxPriceDate ?? date('Y-m-d') }}"
-                required>
-            <span class="help-block">Today, or a previous date. Changing it loads that day's prices.</span>
         </div>
     </div>
     @if($riceModel != null)
@@ -386,16 +375,6 @@
         $(document).ready(function(){
             $('#myTab li:first-child a').click();
 
-            $('#live_price_date').on('change', function () {
-                var url = new URL(window.location.href);
-                if ($(this).val()) {
-                    url.searchParams.set('price_date', $(this).val());
-                } else {
-                    url.searchParams.delete('price_date');
-                }
-                window.location = url.toString();
-            });
-
             $(document).on('click', '#submitPrice', function (e) {
                 e.preventDefault();
 
@@ -406,7 +385,6 @@
                 let checked = $row.find('.check_user_templete').is(':checked');
                 formData.append('checked', checked ? 1 : 0);
                 formData.append('_token', $('meta[name="csrf-token"]').attr('content'));
-                formData.append('price_date', $('#live_price_date').val());
 
                 // all inputs & selects in this row (skip quality status controls)
                 $row.find('input, select').not('.quality-status-cell input, .quality-status-cell select').each(function () {

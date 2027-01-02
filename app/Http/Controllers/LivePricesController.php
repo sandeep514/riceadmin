@@ -84,8 +84,6 @@ class LivePricesController extends Controller
         $riceForm  = null;        // note: singular key expected by your view
         $today_price = null;
         $lastPrices  = null;
-        $priceDate = $this->resolvedAdminPriceDate($request->query('price_date'));
-        $maxPriceDate = Carbon::now(LivePrice::TIMEZONE)->format('Y-m-d');
 
 
          // today's prices for this rice
@@ -118,33 +116,22 @@ class LivePricesController extends Controller
                     'livePrice'  => $livePrice,
                     'lastYears'  => $lastYears,
                     'qualityStatusMap' => LivePriceQualityStatus::statusMapForName((int) $riceModel->id),
-                    'priceDate'  => $priceDate,
-                    'maxPriceDate' => $maxPriceDate,
                 ]);
             }
 
 
-            if ($priceDate !== $maxPriceDate) {
+            // last available record's date (safe)
+            $lastAvaibleRecord = LivePrice::latest('created_at')->first();
+
+            if ($lastAvaibleRecord) {
+                $lastAvailableDate = Carbon::parse($lastAvaibleRecord->created_at)->format('Y-m-d');
+
                 $lastPrices = LivePrice::where('name', $riceName)
                     ->with(['form_rel','name_rel'])
-                    ->onCreatedDay($priceDate)
+                    ->onCreatedDay($lastAvailableDate)
                     ->orderBy('updated_at', 'DESC')
                     ->orderBy('id', 'DESC')
                     ->get();
-            } else {
-                // last available record's date (safe)
-                $lastAvaibleRecord = LivePrice::latest('created_at')->first();
-
-                if ($lastAvaibleRecord) {
-                    $lastAvailableDate = Carbon::parse($lastAvaibleRecord->created_at)->format('Y-m-d');
-
-                    $lastPrices = LivePrice::where('name', $riceName)
-                        ->with(['form_rel','name_rel'])
-                        ->onCreatedDay($lastAvailableDate)
-                        ->orderBy('updated_at', 'DESC')
-                        ->orderBy('id', 'DESC')
-                        ->get();
-                }
             }
         }
 
@@ -191,8 +178,6 @@ class LivePricesController extends Controller
             'RiceName'   => $RiceName,
             'LivePriceStatusMessage' => $LivePriceStatusMessage,
             'qualityStatusMap' => $qualityStatusMap,
-            'priceDate'  => $priceDate,
-            'maxPriceDate' => $maxPriceDate,
         ]);
     }
 
@@ -417,14 +402,9 @@ class LivePricesController extends Controller
             : null;
 
 
-        $entryDate = $this->adminEntryDateFromRequest($request);
-        if ($entryDate === null) {
-            return response()->json([
-                'status' => false,
-                'message' => 'Choose today or a previous date.',
-            ], 422);
-        }
-        $updatedTime = $this->adminEntryTimestamp($entryDate);
+        $now = Carbon::now(LivePrice::TIMEZONE);
+        $entryDate = $now->format('Y-m-d');
+        $updatedTime = $now->format('Y-m-d H:i:s');
 
         $livePrices = LivePrice::where([
                 'name'      => $name,
@@ -519,58 +499,6 @@ class LivePricesController extends Controller
             'updated_at' => $updatedTime,
             'updated_at_formatted' => $updatedAtFormatted,
         ]);
-    }
-
-    /**
-     * Admin form date: today, or a previous day. Invalid and future dates are rejected.
-     */
-    private function adminEntryDateFromRequest(Request $request): ?string
-    {
-        $raw = trim((string) $request->input('price_date', ''));
-        $today = Carbon::now(LivePrice::TIMEZONE)->startOfDay();
-
-        if ($raw === '') {
-            return $today->format('Y-m-d');
-        }
-
-        try {
-            $parsed = Carbon::createFromFormat('Y-m-d', $raw, LivePrice::TIMEZONE);
-        } catch (\Throwable $e) {
-            return null;
-        }
-
-        if (! $parsed || $parsed->format('Y-m-d') !== $raw || $parsed->startOfDay()->gt($today)) {
-            return null;
-        }
-
-        return $parsed->format('Y-m-d');
-    }
-
-    /**
-     * Page load: keep today when the query date is missing, invalid, or in the future.
-     */
-    private function resolvedAdminPriceDate($raw): string
-    {
-        $today = Carbon::now(LivePrice::TIMEZONE)->format('Y-m-d');
-        $request = Request::create('/', 'GET', ['price_date' => $raw]);
-        $resolved = $this->adminEntryDateFromRequest($request);
-
-        return $resolved ?? $today;
-    }
-
-    /**
-     * Stamp the new row on the chosen calendar day so it shows in that day's prices.
-     */
-    private function adminEntryTimestamp(string $entryDate): string
-    {
-        $now = Carbon::now(LivePrice::TIMEZONE);
-        $day = Carbon::createFromFormat('Y-m-d', $entryDate, LivePrice::TIMEZONE)->startOfDay();
-
-        if ($day->isSameDay($now)) {
-            return $now->format('Y-m-d H:i:s');
-        }
-
-        return $day->endOfDay()->format('Y-m-d H:i:s');
     }
 
 
