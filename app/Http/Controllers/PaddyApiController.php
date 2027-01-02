@@ -78,6 +78,118 @@ class PaddyApiController extends Controller
     }
 
     /**
+     * Build per-quality latest price activity map from paddy price rows.
+     * Uses updated_at (actual save time; falls back to created_at) and row id
+     * so newly added prices (including back-dated entries) move their quality first.
+     *
+     * @param  \Illuminate\Support\Collection<int, \App\PaddyPrice>  $rows
+     * @return array<int, array{0: int, 1: int}>
+     */
+    private function latestPriceTimestampByQuality($rows): array
+    {
+        $map = [];
+        foreach ($rows as $row) {
+            $qid = (int) ($row->quality_id ?? 0);
+            if ($qid < 1) {
+                continue;
+            }
+            $time = $row->updated_at ?: $row->created_at;
+            $ts = $time ? Carbon::parse($time)->timezone('Asia/Kolkata')->timestamp : 0;
+            $id = (int) ($row->id ?? 0);
+
+            if (! isset($map[$qid]) || $ts > $map[$qid][0] || ($ts === $map[$qid][0] && $id > $map[$qid][1])) {
+                $map[$qid] = [$ts, $id];
+            }
+        }
+
+        return $map;
+    }
+
+    /**
+     * Query latest price activity per quality_id from paddy_prices.
+     *
+     * @param  array<int, int|string>  $qualityIds
+     * @return array<int, array{0: int, 1: int}>
+     */
+    private function latestPriceTimestampMapForQualityIds(array $qualityIds): array
+    {
+        if ($qualityIds === []) {
+            return [];
+        }
+
+        $rows = PaddyPrice::query()
+            ->whereIn('quality_id', $qualityIds)
+            ->selectRaw('quality_id, MAX(updated_at) as max_updated_at, MAX(created_at) as max_created_at, MAX(id) as max_id')
+            ->groupBy('quality_id')
+            ->get();
+
+        $map = [];
+        foreach ($rows as $row) {
+            $qid = (int) $row->quality_id;
+            if ($qid < 1) {
+                continue;
+            }
+            $time = $row->max_updated_at ?: $row->max_created_at;
+            $ts = $time ? Carbon::parse($time)->timezone('Asia/Kolkata')->timestamp : 0;
+            $map[$qid] = [$ts, (int) $row->max_id];
+        }
+
+        return $map;
+    }
+
+    /**
+     * Order items by latest added/updated price first, falling back to master
+     * sort order (`order` ASC, NULLs last, then `id` ASC) for items without prices.
+     *
+     * @param  \Illuminate\Support\Collection  $items
+     * @param  array<int, array{0: int, 1: int}>  $latestMap
+     * @return \Illuminate\Support\Collection
+     */
+    private function sortQualitiesByLatestPrice(
+        $items,
+        array $latestMap,
+        callable $qualityIdResolver,
+        callable $orderResolver,
+        callable $idResolver
+    ) {
+        return $items->sort(function ($a, $b) use ($latestMap, $qualityIdResolver, $orderResolver, $idResolver) {
+            $aQid = (int) $qualityIdResolver($a);
+            $bQid = (int) $qualityIdResolver($b);
+
+            $aMeta = $latestMap[$aQid] ?? null;
+            $bMeta = $latestMap[$bQid] ?? null;
+
+            if ($aMeta !== null && $bMeta === null) {
+                return -1;
+            }
+            if ($aMeta === null && $bMeta !== null) {
+                return 1;
+            }
+            if ($aMeta !== null && $bMeta !== null) {
+                if ($aMeta[0] !== $bMeta[0]) {
+                    return $bMeta[0] <=> $aMeta[0];
+                }
+                if ($aMeta[1] !== $bMeta[1]) {
+                    return $bMeta[1] <=> $aMeta[1];
+                }
+            }
+
+            $aOrder = $orderResolver($a);
+            $bOrder = $orderResolver($b);
+            $aNull = $aOrder === null;
+            $bNull = $bOrder === null;
+            if ($aNull !== $bNull) {
+                return $aNull ? 1 : -1;
+            }
+            if (! $aNull && (int) $aOrder !== (int) $bOrder) {
+                return ((int) $aOrder) <=> ((int) $bOrder);
+            }
+
+            return ((int) $idResolver($a)) <=> ((int) $idResolver($b));
+        })->values();
+    }
+
+    /**
      * Flag each row: is_updated=true when price date (IST) is today, else false (older fallback).
      *
      * @param  \Illuminate\Support\Collection<int, \App\PaddyPrice>  $rows
@@ -321,9 +433,22 @@ class PaddyApiController extends Controller
                 ->orderByDesc('id')
                 ->get();
 
-            $paddyPrices = $this->flagPaddyRowsIsUpdated(
-                $this->preferLatestPerKey($windowRows, 'quality_id')
+            $latestByQuality = $this->latestPriceTimestampByQuality($windowRows);
+            $preferred = $this->preferLatestPerKey($windowRows, 'quality_id');
+            $qualityIds = $preferred->pluck('quality_id')->filter()->unique()->values()->all();
+            $qualityOrderMap = $qualityIds === []
+                ? []
+                : PaddyQuality::query()->whereIn('id', $qualityIds)->pluck('order', 'id')->all();
+
+            $sorted = $this->sortQualitiesByLatestPrice(
+                $preferred,
+                $latestByQuality,
+                fn ($row) => $row->quality_id,
+                fn ($row) => $qualityOrderMap[(int) $row->quality_id] ?? null,
+                fn ($row) => $row->quality_id
             );
+
+            $paddyPrices = $this->flagPaddyRowsIsUpdated($sorted);
         }
 
         $marketStatus = PaddyTradeCurrentStatus::currentResolved();
@@ -404,6 +529,7 @@ class PaddyApiController extends Controller
                 ->get(['id', 'quality_id', 'created_at', 'updated_at']);
 
             // Latest available price per quality (any date).
+            $latestByQuality = $this->latestPriceTimestampByQuality($windowRows);
             $preferred = $this->preferLatestPerKey($windowRows, 'quality_id');
             $paddyQualityArrayIds = $preferred
                 ->pluck('quality_id')
@@ -413,22 +539,27 @@ class PaddyApiController extends Controller
                 ->all();
 
             if ($paddyQualityArrayIds !== []) {
-                $qualities = PaddyQuality::query()
-                    ->select('id', 'type', 'quality')
+                $qualityRows = PaddyQuality::query()
+                    ->select('id', 'type', 'quality', 'order')
                     ->where('status', 1)
                     ->whereIn('id', $paddyQualityArrayIds)
-                    ->orderByRaw('`order` IS NULL, `order` ASC')
-                    ->orderBy('id')
-                    ->get()
-                    ->map(function ($row) {
-                        return [
-                            'id' => $row->id,
-                            'name' => $row->quality,
-                            'type' => $row->type,
-                            'type_label' => $row->type_label,
-                            'quality' => $row->quality,
-                        ];
-                    });
+                    ->get();
+
+                $qualities = $this->sortQualitiesByLatestPrice(
+                    $qualityRows,
+                    $latestByQuality,
+                    fn ($row) => $row->id,
+                    fn ($row) => $row->order,
+                    fn ($row) => $row->id
+                )->map(function ($row) {
+                    return [
+                        'id' => $row->id,
+                        'name' => $row->quality,
+                        'type' => $row->type,
+                        'type_label' => $row->type_label,
+                        'quality' => $row->quality,
+                    ];
+                })->values();
             }
         }
 
@@ -627,7 +758,18 @@ class PaddyApiController extends Controller
             $query->where('type', $request->type);
         }
 
-        $qualities = $query->get()->map(function ($row) {
+        $qualityRows = $query->get();
+        $latestByQuality = $this->latestPriceTimestampMapForQualityIds(
+            $qualityRows->pluck('id')->filter()->values()->all()
+        );
+
+        $qualities = $this->sortQualitiesByLatestPrice(
+            $qualityRows,
+            $latestByQuality,
+            fn ($row) => $row->id,
+            fn ($row) => $row->order,
+            fn ($row) => $row->id
+        )->map(function ($row) {
             return [
                 'id' => $row->id,
                 'type' => $row->type,
