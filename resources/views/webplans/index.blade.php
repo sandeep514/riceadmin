@@ -46,9 +46,6 @@
                                                         @php
                                                             $roleName = $value->role_id ? trim((string) ($roleNames[$value->role_id] ?? '')) : '';
                                                             $categoryName = $value->category_id ? trim((string) ($categoryNames[$value->category_id] ?? '')) : '';
-                                                            if ($roleName === '' && $value->title) {
-                                                                $roleName = \App\WebPlanModel::roleNameFromPlanTitle($value->title, $categoryName) ?: '';
-                                                            }
                                                             $roleLabel = $value->role_id
                                                                 ? (($roleName ?: '--').' ('.$value->role_id.')')
                                                                 : '--';

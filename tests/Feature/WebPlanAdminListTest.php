@@ -154,4 +154,42 @@ class WebPlanAdminListTest extends TestCase
         $response->assertSee('Data Analytics Companies (46)');
         $response->assertDontSee('-- (15)');
     }
+
+    public function test_same_role_id_shows_one_role_name_when_title_category_slug_differs(): void
+    {
+        DB::table('category')->insert([
+            ['id' => 46, 'category' => 'Data Analytics Companies'],
+            ['id' => 48, 'category' => 'Agri-Market Intelligence Firms'],
+        ]);
+        DB::table('web_plan')->insert([
+            [
+                'id' => 3,
+                'title' => 'Market_analyst_data_analytics_companies',
+                'role_id' => 15,
+                'category_id' => 46,
+                'status' => 1,
+            ],
+            [
+                'id' => 4,
+                'title' => 'Market_analyst_agrimarket_intelligence_firms',
+                'role_id' => 15,
+                'category_id' => 48,
+                'status' => 1,
+            ],
+        ]);
+
+        $admin = User::create([
+            'name' => 'Admin',
+            'email' => 'admin@example.com',
+            'password' => bcrypt('secret'),
+            'role' => 2,
+        ]);
+
+        $response = $this->actingAs($admin)->get('/administrator/web/plans');
+
+        $response->assertOk();
+        $this->assertSame(2, substr_count($response->getContent(), 'Market Analyst (15)'));
+        $response->assertDontSee('Market Analyst Agrimarket Intelligence Firms (15)');
+        $response->assertSee('Agri-Market Intelligence Firms (48)');
+    }
 }

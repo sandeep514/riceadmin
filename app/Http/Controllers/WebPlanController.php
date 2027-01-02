@@ -129,6 +129,25 @@ class WebPlanController extends Controller
         $webPlanKeys = WebPlanModel::query()->get();
         $roleNames = Role::query()->pluck('role_name', 'id');
         $categoryNames = Category::query()->pluck('category', 'id');
+
+        foreach ($webPlanKeys->groupBy('role_id') as $roleId => $plans) {
+            if ($roleId === null || $roleId === '') {
+                continue;
+            }
+            if (trim((string) ($roleNames[$roleId] ?? '')) !== '') {
+                continue;
+            }
+
+            $guesses = $plans->map(function ($plan) use ($categoryNames) {
+                $categoryName = $plan->category_id ? ($categoryNames[$plan->category_id] ?? null) : null;
+                return WebPlanModel::roleNameFromPlanTitle($plan->title, $categoryName);
+            })->filter()->countBy()->sortDesc();
+
+            if ($guesses->isNotEmpty()) {
+                $roleNames[$roleId] = $guesses->keys()->first();
+            }
+        }
+
         return View('webplans.index' , compact('webPlanKeys', 'roleNames', 'categoryNames'));
     }
 

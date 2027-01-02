@@ -8,6 +8,23 @@
     .basmatitabs .nav>li>a {
         padding: 10px 11px;
     }
+    .price-minmax-inputs {
+        display: flex;
+        gap: 16px;
+    }
+    .price-minmax-inputs > div {
+        flex: 1;
+        min-width: 0;
+    }
+    .price-updated-at {
+        display: block;
+        margin-top: 4px;
+        font-size: 11px;
+        line-height: 1.25;
+    }
+    .price-updated-at:empty {
+        display: none;
+    }
 </style>
 <div class="box-body">
     <div class="row">
@@ -86,6 +103,7 @@
                                                             $cropGrade = null;
                                                             $monthStart = null;
                                                             $monthEnd = null;
+                                                            $updatedAtText = null;
                                                             $stateKey = str_replace(' ' , '_' , $keyy);
                                                             $qualityKey = ($riceModel->id ?? 0).'|'.$form->id.'|'.$stateKey;
                                                             $rowQualityStatus = (int) (($qualityStatusMap[$qualityKey] ?? \App\LivePriceQualityStatus::STATUS_OPEN));
@@ -104,6 +122,9 @@
                                                                     $demand = $details->demand;
                                                                     $cropYear = $details->cropYear;
                                                                     $cropGrade = $details->cropGrade;
+                                                                    if($details->updated_at != null){
+                                                                        $updatedAtText = \Carbon\Carbon::parse($details->updated_at)->timezone(\App\LivePrice::TIMEZONE)->format('d M Y, h:i A');
+                                                                    }
                                                                 }
                                                             }
                                                         @endphp
@@ -146,11 +167,16 @@
                                                                             @endforeach
                                                                         </select>
                                                                     </td>
-                                                                    <td class="col-md-1">
-                                                                        {!! Form::text('min['.$stateKey.']['.$form->id.']',$min,['class'=>'form-control']) !!}
-                                                                    </td>
-                                                                    <td class="col-md-1">
-                                                                        {!! Form::text('max['.$stateKey.']['.$form->id.']',$max,['class'=>'form-control']) !!}
+                                                                    <td colspan="2" class="col-md-2 price-minmax-cell">
+                                                                        <div class="price-minmax-inputs">
+                                                                            <div>
+                                                                                {!! Form::text('min['.$stateKey.']['.$form->id.']',$min,['class'=>'form-control']) !!}
+                                                                            </div>
+                                                                            <div>
+                                                                                {!! Form::text('max['.$stateKey.']['.$form->id.']',$max,['class'=>'form-control']) !!}
+                                                                            </div>
+                                                                        </div>
+                                                                        <small class="text-muted price-updated-at">{{ $updatedAtText ? 'Updated: '.$updatedAtText : '' }}</small>
                                                                     </td>
                                                                     <td class="col-md-1">
                                                                         {!! Form::select('up_down['.$stateKey.']['.$form->id.']',['up'=>'Up','down'=>'Down','stable'=>'Stable'],$upDown,['class'=>'form-control']) !!}
@@ -245,6 +271,7 @@
                                                         $demand = null;
                                                         $cropYear = null;
                                                         $cropGrade = null;
+                                                        $updatedAtText = null;
                                                         $stateKey = str_replace(' ' , '_' , $keyy);
                                                         $qualityKey = ($riceModel->id ?? 0).'|'.$form->id.'|'.$stateKey;
                                                         $rowQualityStatus = (int) (($qualityStatusMap[$qualityKey] ?? \App\LivePriceQualityStatus::STATUS_OPEN));
@@ -262,6 +289,9 @@
                                                                 $demand = $details->demand;
                                                                 $cropYear = $details->cropYear;
                                                                 $cropGrade = $details->cropGrade;
+                                                                if($details->updated_at != null){
+                                                                    $updatedAtText = \Carbon\Carbon::parse($details->updated_at)->timezone(\App\LivePrice::TIMEZONE)->format('d M Y, h:i A');
+                                                                }
                                                             }
                                                         }
                                                     @endphp
@@ -300,11 +330,16 @@
                                                                 </select>
 
                                                             </td>
-                                                            <td>
-                                                                {!! Form::text('min['.$stateKey.']['.$form->id.']',$min,['class'=>'form-control']) !!}
-                                                            </td>
-                                                            <td>
-                                                                {!! Form::text('max['.$stateKey.']['.$form->id.']',$max,['class'=>'form-control']) !!}
+                                                            <td colspan="2" class="price-minmax-cell">
+                                                                <div class="price-minmax-inputs">
+                                                                    <div>
+                                                                        {!! Form::text('min['.$stateKey.']['.$form->id.']',$min,['class'=>'form-control']) !!}
+                                                                    </div>
+                                                                    <div>
+                                                                        {!! Form::text('max['.$stateKey.']['.$form->id.']',$max,['class'=>'form-control']) !!}
+                                                                    </div>
+                                                                </div>
+                                                                <small class="text-muted price-updated-at">{{ $updatedAtText ? 'Updated: '.$updatedAtText : '' }}</small>
                                                             </td>
                                                             <td>
                                                                 {!! Form::select('up_down['.$stateKey.']['.$form->id.']',['up'=>'Up','down'=>'Down','stable'=>'Stable'],$upDown,['class'=>'form-control']) !!}
@@ -393,6 +428,9 @@
                     processData: false,
                     contentType: false,
                     success: function (res) {
+                        if (res && res.updated_at_formatted) {
+                            $row.find('.price-updated-at').text('Updated: ' + res.updated_at_formatted);
+                        }
                         alert((res && res.message) ? res.message : "price updated");
                     },error: function(err){
                         var msg = (err.responseJSON && err.responseJSON.message)

@@ -50,6 +50,7 @@ class WebPlanModel extends Model
     /**
      * Recover a role label from auto-generated plan titles such as
      * Market_analyst_data_analytics_companies when the roles row is missing.
+     * Hyphens and underscores are ignored so Agri-Market still matches agrimarket.
      */
     public static function roleNameFromPlanTitle(?string $title, ?string $categoryName = null): ?string
     {
@@ -58,17 +59,29 @@ class WebPlanModel extends Model
             return null;
         }
 
-        $roleSlug = $title;
-        $categorySlug = strtolower(str_replace(' ', '_', trim((string) $categoryName)));
-        if ($categorySlug !== '') {
-            $suffix = '_'.$categorySlug;
-            if (str_ends_with(strtolower($title), $suffix)) {
-                $roleSlug = substr($title, 0, -strlen($suffix));
+        $tokens = preg_split('/[_\s]+/', $title) ?: [];
+        $categoryCompact = self::compactLabel($categoryName);
+        $roleTokens = $tokens;
+
+        if ($categoryCompact !== '') {
+            for ($i = 0; $i < count($tokens); $i++) {
+                $rest = self::compactLabel(implode('', array_slice($tokens, $i)));
+                if ($rest === $categoryCompact) {
+                    $roleTokens = array_slice($tokens, 0, $i);
+                    break;
+                }
             }
         }
 
-        $roleSlug = trim(str_replace('_', ' ', $roleSlug));
+        $roleName = trim(implode(' ', array_map(static function ($token) {
+            return str_replace('-', ' ', $token);
+        }, $roleTokens)));
 
-        return $roleSlug !== '' ? ucwords($roleSlug) : null;
+        return $roleName !== '' ? ucwords($roleName) : null;
+    }
+
+    public static function compactLabel(?string $value): string
+    {
+        return strtolower((string) preg_replace('/[^a-z0-9]+/i', '', (string) $value));
     }
 }

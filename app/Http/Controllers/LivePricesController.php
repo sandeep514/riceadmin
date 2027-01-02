@@ -509,10 +509,15 @@ class LivePricesController extends Controller
         // Bust the cached web price payloads (ApiController@getPricesWeb).
         Cache::increment('web:prices:version');
 
+        $updatedAtFormatted = Carbon::parse($updatedTime, LivePrice::TIMEZONE)
+            ->format('d M Y, h:i A');
+
         return response()->json([
             'status' => true,
             'message' => 'Price saved for '.$entryDate,
             'price_date' => $entryDate,
+            'updated_at' => $updatedTime,
+            'updated_at_formatted' => $updatedAtFormatted,
         ]);
     }
 
