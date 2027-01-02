@@ -1512,9 +1512,6 @@ class ApiController extends Controller
                 ? LivePrice::dayStart($previousUpdatedAt)->format('Y-m-d')
                 : null;
 
-            $rangeStart = $previousDate
-                ? LivePrice::istDateTime(LivePrice::dayStart($previousDate))
-                : $latestStart;
             $latestNext = LivePrice::istDateTime(LivePrice::dayStart($latestDate)->addDay());
 
             $nameIds = RiceName::query()->where('type', $ricetype)->pluck('id');
@@ -1524,6 +1521,8 @@ class ApiController extends Controller
 
             $data = collect();
             if ($nameIds->isNotEmpty() && $formIds->isNotEmpty()) {
+                // Scope to $latestDate so a backdated previous-day row with a higher id
+                // cannot win MAX(id) and get dropped by the $latestDate check below.
                 // Fetch ids first as a plain list: embedding the GROUP BY as a
                 // subquery makes MySQL scan ~700k rows instead of PK-fetching dozens.
                 $latestIdList = LivePrice::query()
@@ -1534,7 +1533,7 @@ class ApiController extends Controller
                     ->when($cropYear, fn ($q) => $q->where('cropYear', $cropYear))
                     ->whereIn('name', $nameIds)
                     ->whereIn('form', $formIds)
-                    ->where('updated_at', '>=', $rangeStart)
+                    ->where('updated_at', '>=', $latestStart)
                     ->where('updated_at', '<', $latestNext)
                     ->groupBy('name', 'form')
                     ->pluck('id')
@@ -1561,7 +1560,7 @@ class ApiController extends Controller
                 ->unique(fn ($pair) => $pair[0].'|'.$pair[1])
                 ->values()
                 ->all();
-            $invalidLatestTupleKeys = $this->invalidLatestLivePriceTupleKeysForPairs($state, $cropYear, $pricePairs);
+            $invalidLatestTupleKeys = $this->invalidLatestLivePriceTupleKeysForPairs($state, $cropYear, $pricePairs, $latestStart);
 
                 // Same-day re-saves: keep the row with the latest updated_at per name+form.
                 $data = $data
@@ -2711,7 +2710,7 @@ class ApiController extends Controller
      * @param  array<int, array{0: string, 1: string}>  $pairs
      * @return array<string, true>
      */
-    private function invalidLatestLivePriceTupleKeysForPairs($state, $cropYear, array $pairs): array
+    private function invalidLatestLivePriceTupleKeysForPairs($state, $cropYear, array $pairs, ?string $sinceUpdatedAt = null): array
     {
         if ($pairs === []) {
             return [];
@@ -2729,6 +2728,7 @@ class ApiController extends Controller
                 ->when($cropYear !== null && $cropYear !== '', fn ($q) => $q->where('cropYear', $cropYear))
                 ->where('name', $pair[0])
                 ->where('form', $pair[1])
+                ->when($sinceUpdatedAt !== null && $sinceUpdatedAt !== '', fn ($q) => $q->where('updated_at', '>=', $sinceUpdatedAt))
                 ->max('id');
             if ($id) {
                 $maxIds[] = $id;
